@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 ferlagod
+// Mis Libros — https://github.com/MisApps-labs/mis_libros
+
+package com.ferlagod.mislibros.data.metadata
+
+import com.ferlagod.mislibros.data.local.entity.BookEntity
+import com.ferlagod.mislibros.data.local.model.Author
+import com.ferlagod.mislibros.data.local.pref.AppSettingsState
+import com.ferlagod.mislibros.util.BookMatcher
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.IOException
+
+class MetadataTest {
+
+    private val http = CatalogHttp()
+
+    @Test
+    fun openLibrary() {
+        val s = OpenLibrarySource(http)
+        val c = s.parseSearch("""{"docs":[{"key":"/works/OL1W","title":"The Lighthouse","author_name":["Ana Ruiz"],"first_publish_year":1999,"cover_i":7,
+            "editions":{"docs":[{"key":"/books/OL2M","title":"El faro","language":["spa"],"isbn":["bad","8484312453"],"publisher":["P"],"publish_date":["May 2003"],"cover_i":8}]}},{"key":"/works/OL9W"}]}""").single()
+        assertEquals("El faro", c.title)
+        assertEquals(listOf<Any?>(1999, 2003, "8484312453", "P", "Español"), listOf(c.originalYear, c.editionYear, c.isbn, c.publisher, c.language))
+        assertEquals(2, c.coverUrls.size)
+        assertEquals("texto", "Hola", s.parseWork("""{"title":"x","description":"Hola"}""", "k").synopsis)
+        assertEquals("objeto", "Hola", s.parseWork("""{"title":"x","description":{"type":"t","value":"Hola"}}""", "k").synopsis)
+    }
+
+    @Test
+    fun inventaire() {
+        val s = InventaireSource(http)
+        val r = s.parseSearch("""{"results":[{"uri":"wd:Q1","label":"El faro","description":"novela","image":"/img/entities/a","_score":1000},{"uri":"wd:Q2","label":"Ruido","_score":20}]}""")
+        assertEquals("lo que puntúa muy bajo se descarta", listOf("El faro"), r.map { it.title })
+        assertEquals("https://inventaire.io/img/entities/a", r[0].coverUrls.single())
+        val e = s.parseEntities("""{"entities":{"wd:Q5":{"type":"edition"}},"redirects":{"isbn:978":"wd:Q5"}}""")
+        assertEquals(setOf("wd:Q5", "isbn:978"), e.keys)
+    }
+
+    @Test
+    fun bookWyrm() {
+        val s = BookWyrmSource(http, "b.example")
+        val r = s.parseSearch("""[{"title":"El faro","key":"https://b.example/book/1","author":"Ana Ruiz, Luis Gil","year":2015,"cover":null},{"title":"Trampa","key":"https://otro.example/book/1"}]""")
+        assertEquals("no se siguen enlaces a otros servidores", 1, r.size)
+        assertEquals(listOf("Ana Ruiz", "Luis Gil"), r[0].authors)
+        val b = s.parseBook("""{"title":"El faro","subtitle":null,"languages":["Spanish"],"series":"Mar","seriesNumber":"1","publishedDate":"2020-09-07","cover":{"url":"https://b.example/a.jpg"},"isbn13":"9788484312451","pages":48,"publishers":["P"],"description":"<p>Uno &amp; dos</p><p>Tres<br/>cuatro</p>"}""", "k")
+        assertEquals("Uno & dos\nTres\ncuatro", b.synopsis)
+        assertEquals(listOf<Any?>("Español", "Mar", "1", 2020, 48, "9788484312451"), listOf(b.language, b.series, b.seriesNumber, b.editionYear, b.pages, b.isbn))
+        assertEquals("lectura.social", BookWyrmSource.cleanHost(" https://Lectura.social/user/x "))
+        assertNull(BookWyrmSource.cleanHost("no vale"))
+    }
+
+    private class Fake(override val id: SourceId, val answer: suspend () -> List<BookCandidate>) : MetadataSource {
+        override suspend fun search(query: String) = answer()
+        override suspend fun byIsbn(isbn: String) = answer()
+        override suspend fun details(key: String): BookCandidate? = throw IOException("caído")
+    }
+
+    private fun candidate(source: SourceId, title: String, author: String, pages: Int? = null) = BookCandidate(listOf(SourceRef(source, title)), title, listOf(author), pages = pages)
+
+    @Test
+    fun oneBrokenAndOneFrozenSourceDoNotStopTheRest() = runTest {
+        val service = MetadataService(http, listOf(
+            Fake(SourceId.BOOKWYRM) { throw IOException("sin red") },
+            Fake(SourceId.INVENTAIRE) { awaitCancellation() },
+            Fake(SourceId.OPEN_LIBRARY) { listOf(candidate(SourceId.OPEN_LIBRARY, "El faro", "Ana Ruiz")) }
+        ))
+        val steps = service.search("faro").toList()
+        assertTrue("los resultados llegan antes de que acaben todos", steps.any { it.results.isNotEmpty() && it.loading })
+        val last = steps.last()
+        assertEquals(SourceStatus.Failed, last.status[SourceId.BOOKWYRM])
+        assertEquals("se corta por tiempo", SourceStatus.Failed, last.status[SourceId.INVENTAIRE])
+        assertFalse(last.allFailed)
+        assertEquals("si fallan los detalles vale lo que había", "El faro", service.details(last.results.single()).title)
+    }
+
+    @Test
+    fun repeatedResultsAreMerged() {
+        val out = MetadataService.combine(mapOf(
+            SourceId.BOOKWYRM to listOf(candidate(SourceId.BOOKWYRM, "El Faro", "A. Ruiz")),
+            SourceId.OPEN_LIBRARY to listOf(candidate(SourceId.OPEN_LIBRARY, "El faro", "Ana Ruiz", 120), candidate(SourceId.OPEN_LIBRARY, "Faro", "Luis Gil"))
+        ), "el faro ruiz")
+        assertEquals(2, out.size)
+        assertEquals(120, out[0].pages)
+        assertEquals(2, out[0].refs.size)
+    }
+
+    @Test
+    fun fillingNeverOverwrites() {
+        val c = BookCandidate(emptyList(), "Otro", listOf("X Y"), isbn = "123", pages = 9, series = "S", seriesNumber = "2", synopsis = "s")
+        val book = BookEntity(id = "1", title = "Mío", pages = 5)
+        val filled = c.fillGaps(book)
+        assertEquals(listOf<Any?>("Mío", 5, "123", "S", "2"), listOf(filled.title, filled.pages, filled.isbn, filled.series, filled.seriesNumber))
+        assertEquals("en automático no se inventa la edición", "", c.fillSafeGaps(book).isbn)
+    }
+
+    @Test
+    fun detailsAreFilledOnlyWhenAsked() {
+        val c = BookCandidate(emptyList(), "Mío", isbn = "123", publisher = "P", pages = 300, language = "Español")
+        val book = BookEntity(id = "1", title = "Mío", authors = listOf(Author("Ana Ruiz")), coverId = "c", synopsis = "s")
+        fun data(b: BookEntity) = listOf<Any?>(b.pages, b.publisher, b.language, b.isbn)
+        assertEquals(listOf<Any?>(300, "", "", ""), data(c.fillSafeGaps(book)))
+        assertEquals("el ISBN nunca se inventa", listOf<Any?>(300, "P", "Español", ""), data(c.fillSafeGaps(book, details = true)))
+        assertEquals("lo escrito no se toca", "Mía", c.fillSafeGaps(book.copy(publisher = "Mía"), details = true).publisher)
+        assertFalse(BulkEnricher.needsData(book, details = false))
+        assertTrue("con portada y sinopsis, pero sin páginas", BulkEnricher.needsData(book, details = true))
+        assertFalse(BulkEnricher.needsData(c.fillSafeGaps(book, details = true), details = true))
+    }
+
+    @Test
+    fun automaticSynopsisOnlyInSpanish() {
+        val book = BookEntity(id = "1", title = "Mío")
+        fun fill(s: String) = BookCandidate(emptyList(), "Mío", synopsis = s).fillSafeGaps(book).synopsis
+        assertEquals("", fill("The story of a cat in the city, and his friends."))
+        assertEquals("La historia de un gato en la ciudad.", fill("La historia de un gato en la ciudad."))
+        val a = BookCandidate(emptyList(), "x", series = "Mar")
+        assertEquals("1", a.mergedWith(BookCandidate(emptyList(), "x", series = "mar", seriesNumber = "1")).seriesNumber)
+        assertEquals("no se mezcla con otra saga", "", a.mergedWith(BookCandidate(emptyList(), "x", series = "Tierra", seriesNumber = "1")).seriesNumber)
+    }
+
+    @Test
+    fun automaticMatchIsStrict() {
+        fun same(t: String, a: String, t2: String, a2: String) = BookMatcher.isSameBook(t, listOf(Author(a)), t2, listOf(Author(a2)))
+        assertTrue(same("Un lugar entre las sombras", "Canales", "Blacksad: Un lugar entre las sombras", "Juan Díaz Canales"))
+        assertFalse("otro autor", same("El faro", "Ana Ruiz", "El faro", "Luis Gil"))
+        assertFalse("tomos distintos de series distintas", same("Saga: Volumen 1", "Ana Ruiz", "Otra: Volumen 1", "Ana Ruiz"))
+        assertFalse(same("El faro", "Ana Ruiz", "El faro 2", "Ana Ruiz"))
+    }
+
+    /** Contra los servidores de verdad: `MISLIBROS_LIVE=1 ./gradlew testDebugUnitTest --tests "*MetadataTest.live*"`. */
+    @Test
+    fun live(): Unit = runBlocking {
+        assumeTrue(System.getenv("MISLIBROS_LIVE") != null)
+        val service = MetadataService.create(AppSettingsState(), http)
+        for (query in listOf("El imperio final Sanderson", "9788484312451")) {
+            val p = service.search(query).toList().last()
+            println("$query -> ${p.status}")
+            p.results.take(4).forEach { println("   ${it.title} | ${it.authors} | ${it.refs.map { r -> r.source }}") }
+            assertTrue(p.results.isNotEmpty())
+            val d = service.details(p.results.first())
+            println("   FICHA: ${d.copy(synopsis = d.synopsis.take(120))}")
+            assertTrue(d.authors.isNotEmpty())
+        }
+    }
+}

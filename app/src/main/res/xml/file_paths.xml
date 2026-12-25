@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Lo único que otras apps pueden llegar a ver, y solo cuando tú lo compartes. -->
+<paths>
+    <cache-path name="compartir" path="compartir/" />
+</paths>

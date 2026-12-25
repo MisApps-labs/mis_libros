@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SPDX-License-Identifier: GPL-3.0-or-later
+  Copyright (C) 2026 ferlagod
+  Mis Libros — https://github.com/MisApps-labs/mis_libros
+-->
+<!--
+  Android 11 y anteriores: no se sube nada a la copia de Google. Tu copia es tu Nextcloud o el ZIP
+  que guardas desde Ajustes. Además, las credenciales no servirían en otro móvil: están cifradas
+  con una clave que no sale de este.
+-->
+<full-backup-content>
+    <exclude domain="root" path="." />
+    <exclude domain="file" path="." />
+    <exclude domain="database" path="." />
+    <exclude domain="sharedpref" path="." />
+    <exclude domain="external" path="." />
+</full-backup-content>

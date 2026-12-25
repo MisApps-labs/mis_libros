@@ -1,0 +1,1 @@
+Primera versión: leídos, leyendo y por leer, importación desde Excel, Goodreads y BookWyrm, y sincronización con Nextcloud.

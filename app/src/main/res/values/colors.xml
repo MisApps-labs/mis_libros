@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SPDX-License-Identifier: GPL-3.0-or-later
+  Copyright (C) 2026 ferlagod
+  Mis Libros — https://github.com/MisApps-labs/mis_libros
+-->
+<resources>
+    <color name="window_background">#FFF2F2F7</color>
+    <!-- Ciruela del logo: color de la pantalla de arranque -->
+    <color name="splash_background">#FFA0526D</color>
+    <!-- Widget «Leyendo» -->
+    <color name="widget_surface">#FFFFFFFF</color>
+    <color name="widget_text">#FF000000</color>
+    <color name="widget_track">#FFE5E5EA</color>
+    <color name="widget_accent">#FF8C4460</color>
+</resources>

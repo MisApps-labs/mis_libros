@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SPDX-License-Identifier: GPL-3.0-or-later
+  Copyright (C) 2026 ferlagod
+  Mis Libros — https://github.com/MisApps-labs/mis_libros
+-->
+<!--
+  Android 12+: nada a la nube de Google. Al cambiar de móvil por cable o Wi-Fi sí se copian los
+  libros y las portadas, pero no la cuenta (habrá que volver a conectarla).
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="database" path="." />
+        <include domain="file" path="covers/" />
+    </device-transfer>
+</data-extraction-rules>

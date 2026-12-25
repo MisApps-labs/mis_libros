@@ -1,0 +1,24 @@
+<b>Mis Libros</b> guarda lo que has leído, lo que estás leyendo y lo que quieres leer. Es una app libre, sin anuncios, sin seguimiento y sin cuentas obligatorias.
+
+<b>Tu historial</b>
+• Lecturas ordenadas por mes, con nota de media en media estrella.
+• Búsqueda y filtros por año, mes, género y puntuación.
+• Por dónde vas en cada libro, con el porcentaje o la página.
+• Lista de pendientes con prioridad, notas y enlaces.
+• Citas, etiquetas, sagas y préstamos.
+• Estadísticas, objetivo anual y una imagen del año para compartir.
+• Widget con el libro que estás leyendo.
+
+<b>Empieza con lo que ya tienes</b>
+Importa tus hojas de Excel o CSV, o tu biblioteca de Goodreads, BookWyrm, The StoryGraph o Calibre. Lo ves todo antes de guardarlo.
+
+<b>Fichas completas</b>
+Busca por título, autor o ISBN, o escanea el código de barras. Las portadas y sinopsis vienen de catálogos libres: BookWyrm, Open Library e Inventaire.
+
+<b>Tus datos son tuyos</b>
+• Funciona sin conexión.
+• Se sincroniza, si quieres, con tu Nextcloud, ownCloud o WebDAV.
+• Los ficheros se pueden leer sin la app. No van cifrados.
+• Exporta a CSV o a un ZIP completo cuando quieras.
+
+Código abierto con licencia GNU GPLv3.
