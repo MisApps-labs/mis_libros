@@ -20,7 +20,7 @@ Crea una en [Google Cloud](https://console.cloud.google.com/apis/library/books.g
 googleBooksKey=TU_CLAVE
 ```
 
-También vale la variable de entorno `MISLIBROS_GOOGLE_BOOKS_KEY`. La clave queda dentro del APK, y quien lo tenga puede sacarla: por eso conviene limitarla.
+También vale la variable de entorno `MISLIBROS_GOOGLE_BOOKS_KEY`. La clave queda dentro del APK, y quien lo tenga puede sacarla: por eso conviene limitarla también a la app, con el nombre del paquete y la huella SHA-1 de cada firma que uses (la de publicar y la de depuración).
 
 ## Cómo se juntan
 

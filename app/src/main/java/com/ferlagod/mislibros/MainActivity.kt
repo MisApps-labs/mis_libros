@@ -75,6 +75,7 @@ import androidx.navigation.navArgument
 import com.ferlagod.mislibros.data.local.entity.BookEntity
 import com.ferlagod.mislibros.data.local.model.names
 import com.ferlagod.mislibros.data.local.pref.ThemeMode
+import com.ferlagod.mislibros.data.metadata.GoogleBooksSource
 import com.ferlagod.mislibros.ui.components.ProvideCovers
 import com.ferlagod.mislibros.ui.screen.AccountScreen
 import com.ferlagod.mislibros.ui.screen.BatchScreen
@@ -114,6 +115,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        GoogleBooksSource.identify(this)
         if (savedInstanceState == null) receive(intent)
         setContent {
             val settings by library.settings.collectAsStateWithLifecycle()

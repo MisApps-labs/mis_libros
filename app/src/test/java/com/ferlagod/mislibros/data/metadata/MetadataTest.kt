@@ -71,6 +71,13 @@ class MetadataTest {
     }
 
     @Test
+    fun googleBooksSaysWhichAppIsAsking() {
+        val headers = GoogleBooksSource.identityHeaders("com.ferlagod.mislibros", "abc".toByteArray())
+        assertEquals("com.ferlagod.mislibros", headers["X-Android-Package"])
+        assertEquals("sin dos puntos, como la pide Google", "A9993E364706816ABA3E25717850C26C9CD0D89D", headers["X-Android-Cert"])
+    }
+
+    @Test
     fun googleBooks() {
         val c = GoogleBooksSource(http, "clave").parseSearch("""{"items":[{"id":"abcdefgh","volumeInfo":{"title":"El faro","subtitle":"Una historia","authors":["Ana Ruiz"],"publisher":"P","publishedDate":"2003-05","pageCount":48,"language":"es",
             "description":"Uno<br>dos","industryIdentifiers":[{"type":"OTHER","identifier":"UOM:1"},{"type":"ISBN_13","identifier":"9788484312451"}],"imageLinks":{"thumbnail":"http://books.google.com/x?id=1&edge=curl&zoom=1"}}},{"id":"sin datos"}]}""").single()
