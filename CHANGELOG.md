@@ -1,6 +1,6 @@
 # Cambios
 
-## 1.1.0
+## 0.0.2 (versión preliminar)
 
 - Copia automática cada 24 horas en la carpeta que elijas. Se guardan las tres últimas.
 - Dos catálogos más para portadas y sinopsis: Google Books y Apple Books.

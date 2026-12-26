@@ -33,7 +33,7 @@ Todo funciona sin conexión. Internet solo hace falta para buscar libros y para 
 
 ## Instalarla
 
-La versión actual es la **1.1.0**. Por si acaso, activa la copia automática o haz copias de vez en cuando (**Ajustes → Guardar copia completa**). Todavía no está en ninguna tienda. Para compilarla son tres pasos.
+La versión actual es la **0.0.2**, una versión preliminar: activa la copia automática o haz copias de vez en cuando (**Ajustes → Guardar copia completa**). Todavía no está en ninguna tienda. Para compilarla son tres pasos.
 
 1. Instala [Android Studio](https://developer.android.com/studio), que ya trae el SDK, y un JDK 21.
 2. Descarga el código y entra en la carpeta:
