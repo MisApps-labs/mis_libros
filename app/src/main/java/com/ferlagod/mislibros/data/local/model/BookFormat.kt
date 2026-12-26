@@ -14,7 +14,7 @@ enum class BookFormat(val key: String, private vararg val aliases: String) {
     PAPER("papel", "tapa", "bolsillo", "paperback", "hardcover", "mass market", "print", "rustica"),
     // Va antes que EBOOK porque «digital audio» y «audiobook» también contienen sus palabras.
     AUDIO("audiolibro", "audio"),
-    EBOOK("ebook", "e-book", "digital", "kindle", "epub", "mobi", "azw", "pdf"),
+    EBOOK("ebook", "e-book", "electronico", "digital", "kindle", "epub", "mobi", "azw", "pdf"),
     COMIC("comic", "manga", "graphic novel", "novela grafica"),
     LIBRARY("biblioteca", "library");
 

@@ -1,10 +1,19 @@
 # Cambios
 
-## Sin publicar
+## 1.1.0
 
 - Copia automática cada 24 horas en la carpeta que elijas. Se guardan las tres últimas.
 - Dos catálogos más para portadas y sinopsis: Google Books y Apple Books.
 - Inventaire ya no da error cuando tarda en decir los autores: se enseña lo que haya encontrado.
+- **Hacer copia ahora**, en Ajustes, para no esperar a la copia automática.
+- La búsqueda mira también en las citas, y las citas se pueden corregir tocándolas.
+- En la ficha, tocar un autor, el género, la saga o una etiqueta enseña sus libros leídos.
+- Al editar un libro se proponen las etiquetas que ya usas.
+- Un libro abandonado se puede devolver a Por leer, y un objetivo anual se puede quitar.
+- Al cambiar el género de varios libros a la vez se puede dejar sin género.
+- Las listas en Markdown y CSV dicen «Libro electrónico» en vez de «ebook».
+- Al escanear varios libros seguidos se avisa de los que ya tenías o ya habías leído.
+- Arreglos: los abandonados no salían si había un año elegido, juntar repetidos podía perder el avance y una portada estropeada en el servidor ya no se guarda.
 
 ## 0.0.1 (versión preliminar)
 

@@ -6,6 +6,7 @@ package com.ferlagod.mislibros.data.export
 
 import com.ferlagod.mislibros.data.local.entity.BookEntity
 import com.ferlagod.mislibros.data.local.entity.GoalEntity
+import com.ferlagod.mislibros.data.local.model.BookFormat
 import com.ferlagod.mislibros.data.local.model.ReadingProgress
 import com.ferlagod.mislibros.data.local.model.inOrder
 import com.ferlagod.mislibros.data.local.model.names
@@ -36,6 +37,16 @@ object BookLists {
         rating == null -> ""
         rating % 1.0 == 0.0 -> rating.toInt().toString()
         else -> rating.toString().replace('.', ',')
+    }
+
+    /** Los mismos nombres que en la app. Al importar, [BookFormat.keyFor] los reconoce. */
+    fun formatName(key: String): String = when (BookFormat.fromKey(key)) {
+        BookFormat.PAPER -> "Papel"
+        BookFormat.EBOOK -> "Libro electrónico"
+        BookFormat.AUDIO -> "Audiolibro"
+        BookFormat.COMIC -> "Cómic o manga"
+        BookFormat.LIBRARY -> "De la biblioteca"
+        null -> key // escrito a mano en el JSON
     }
 
     /** Del más reciente al más antiguo; los que no tienen fecha, al final. */
@@ -85,7 +96,7 @@ object BookLists {
 
     /** Columnas que solo salen si algún libro las usa: la mayoría de la gente no las necesita. */
     private val EXTRA: List<Pair<String, (BookEntity) -> String>> = listOf(
-        "Formato" to { it.format },
+        "Formato" to { formatName(it.format) },
         "Etiquetas" to { it.tags.joinToString(", ") },
         "Prestado a" to { it.loanedTo }
     )
@@ -124,7 +135,7 @@ object BookLists {
                     b.title, b.authors.joinToString(" & ") { it.name }, b.genre, b.readYear?.toString().orEmpty(),
                     monthName(b.readMonth), ratingText(b.rating), b.notes, b.isbn, b.publisher,
                     b.pages?.toString().orEmpty(), b.series, b.seriesNumber,
-                    b.format, b.tags.joinToString(", "), b.loanedTo
+                    formatName(b.format), b.tags.joinToString(", "), b.loanedTo
                 ).joinToString(";") { csvCell(it) }
             )
         }

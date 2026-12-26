@@ -90,6 +90,7 @@ fun SettingsScreen(viewModel: LibraryViewModel, account: AccountViewModel, onAcc
     val trash by viewModel.trash.collectAsStateWithLifecycle()
     val books by viewModel.books.collectAsStateWithLifecycle()
     val bulk by viewModel.bulk.collectAsStateWithLifecycle()
+    val backingUp by viewModel.backingUp.collectAsStateWithLifecycle()
     var editHost by rememberSaveable { mutableStateOf(false) }
     var askRestore by remember { mutableStateOf(false) }
     val uri = LocalUriHandler.current
@@ -118,6 +119,10 @@ fun SettingsScreen(viewModel: LibraryViewModel, account: AccountViewModel, onAcc
                 SettingRow(stringResource(R.string.guardar_copia_completa_zip), stringResource(R.string.libros_notas_y_portadas), { zip.launch("mislibros-$date.zip") })
                 SwitchRow(stringResource(R.string.copia_automatica), stringResource(R.string.cada_24_horas_se_guardan, AutoBackup.MAX_COPIES), settings.backupFolder != null, { on -> if (on) folder.launch(null) else viewModel.stopAutoBackup() })
                 if (settings.backupFolder != null) SettingRow(stringResource(R.string.carpeta_de_las_copias), backupText(settings), { folder.launch(settings.backupFolder?.toUri()) })
+                if (settings.backupFolder != null) {
+                    SettingRow(stringResource(R.string.hacer_copia_ahora), if (backingUp) stringResource(R.string.guardando_la_copia) else null, if (backingUp) null else viewModel::backupNow)
+                    if (backingUp) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                }
                 SettingRow(stringResource(R.string.restaurar_una_copia), stringResource(R.string.anade_lo_que_falte_sin), { restore.launch(arrayOf("application/zip", "application/octet-stream")) })
                 if (viewModel.hasSafetyCopy()) SettingRow(stringResource(R.string.restaurar_la_copia_previa_a), stringResource(R.string.la_que_se_guardo_sola), { askRestore = true })
                 SettingRow(stringResource(R.string.generos), null, onGenres)

@@ -251,7 +251,12 @@ private fun AppNavigation(library: LibraryViewModel, account: AccountViewModel, 
     LaunchedEffect(toOpen) {
         toOpen?.let {
             library.requestOpen(null)
-            nav.navigate("book/${Uri.encode(it.bookId)}?progress=${it.progress}")
+            nav.navigate("book/${Uri.encode(it.bookId)}?progress=${it.progress}") {
+                launchSingleTop = true
+                // Si ya se estaba viendo una ficha, se cambia por esta. Solo si está encima de todo: debajo
+                // de un editor abierto no se toca, porque se perdería lo escrito.
+                if (nav.currentDestination?.route == Routes.BOOK) popUpTo(Routes.BOOK) { inclusive = true }
+            }
         }
     }
 
@@ -294,6 +299,11 @@ private fun AppNavigation(library: LibraryViewModel, account: AccountViewModel, 
                     onReread = { b ->
                         val fresh = newBook(isRead = true)
                         library.setDraft(b.copy(id = fresh.id, readYear = fresh.readYear, readMonth = fresh.readMonth, readDay = null, rating = null, notes = "", importedFrom = "", conflictNote = "", quotes = emptyList(), startedAt = null, createdAt = fresh.createdAt, remoteEtag = null))
+                    },
+                    onFilter = { filter ->
+                        library.updateFilter { filter }
+                        // Con openTab se guardaría esta ficha como «por donde ibas» y volvería a salir encima.
+                        nav.popBackStack(Routes.READ, inclusive = false)
                     }
                 )
             }

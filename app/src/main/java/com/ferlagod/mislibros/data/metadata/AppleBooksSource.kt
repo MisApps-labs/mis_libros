@@ -29,7 +29,7 @@ class AppleBooksSource(private val http: CatalogHttp) : MetadataSource {
     internal fun parse(json: String): List<BookCandidate> = JSONObject(json).optJSONArray("results").objects().mapNotNull { r ->
         if (r.text("kind") != "ebook") return@mapNotNull null
         BookCandidate(
-            refs = listOf(SourceRef(id, r.text("trackId"))),
+            refs = listOf(SourceRef(id, r.text("trackId").ifEmpty { return@mapNotNull null })),
             title = r.text("trackName").ifEmpty { return@mapNotNull null },
             authors = r.text("artistName").split(Regex(",| & ")).map { it.trim() }.filter { it.isNotEmpty() }.take(6),
             synopsis = MetadataText.plain(r.text("description")),

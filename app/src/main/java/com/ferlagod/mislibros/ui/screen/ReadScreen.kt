@@ -135,7 +135,7 @@ fun ReadScreen(viewModel: LibraryViewModel, onOpen: (String) -> Unit, onImport: 
                     leadingIcon = { Icon(Icons.Rounded.Tune, null, Modifier.size(18.dp)) }
                 )
                 ActiveFilters(filter, viewModel)
-                YearChips(years, filter.year) { y -> viewModel.updateFilter { it.copy(year = y) } }
+                YearChips(years, filter.year) { y -> viewModel.updateFilter { it.withYear(y) } }
             }
             LazyColumn(state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (reading.isNotEmpty()) {
@@ -169,7 +169,7 @@ fun ReadScreen(viewModel: LibraryViewModel, onOpen: (String) -> Unit, onImport: 
         }
     }
     if (showFilters) FilterSheet(viewModel) { showFilters = false }
-    updating?.let { b -> ProgressSheet(b, { updating = null }, { viewModel.save(it); updating = null }, { viewModel.addQuote(b.id, it) }) { updating = null; finishing = it } }
+    updating?.let { b -> ProgressSheet(b, { updating = null }, { viewModel.save(it); updating = null }, { viewModel.saveQuote(b.id, it) }) { updating = null; finishing = it } }
     finishing?.let { b -> MarkReadSheet(b, { finishing = null }) { viewModel.save(it); finishing = null; viewModel.notify(it.title) } }
 }
 
@@ -240,7 +240,7 @@ private fun FilterSheet(viewModel: LibraryViewModel, onClose: () -> Unit) {
             SectionTitle(stringResource(R.string.puntuacion_minima))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(5.0, 4.0, 3.0).forEach { r ->
-                    FilterChip(filter.minRating == r, { viewModel.updateFilter { it.copy(minRating = if (it.minRating == r) null else r) } }, { Text(if (r == 5.0) "5" else stringResource(R.string.o_mas, r.toInt())) },
+                    FilterChip(filter.minRating == r, { viewModel.updateFilter { it.withMinRating(if (it.minRating == r) null else r) } }, { Text(if (r == 5.0) "5" else stringResource(R.string.o_mas, r.toInt())) },
                         leadingIcon = { Icon(Icons.Rounded.Star, null, Modifier.size(16.dp)) })
                 }
             }
@@ -248,7 +248,7 @@ private fun FilterSheet(viewModel: LibraryViewModel, onClose: () -> Unit) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 genres.forEach { g -> FilterChip(filter.genre == g.name, { viewModel.updateFilter { it.copy(genre = if (it.genre == g.name) null else g.name) } }, { Text(g.name) }) }
             }
-            FilterChip(filter.abandoned, { viewModel.updateFilter { it.copy(abandoned = !it.abandoned) } }, { Text(stringResource(R.string.ver_los_abandonados)) }, Modifier.padding(top = 12.dp))
+            FilterChip(filter.abandoned, { viewModel.updateFilter { it.withAbandoned(!it.abandoned) } }, { Text(stringResource(R.string.ver_los_abandonados)) }, Modifier.padding(top = 12.dp))
             if (all.any { it.loanedTo.isNotEmpty() }) FilterChip(filter.onlyLoaned, { viewModel.updateFilter { it.copy(onlyLoaned = !it.onlyLoaned) } }, { Text(stringResource(R.string.solo_los_prestados)) })
             if (tags.isNotEmpty()) {
                 SectionTitle(stringResource(R.string.etiquetas))
@@ -265,7 +265,7 @@ private fun FilterSheet(viewModel: LibraryViewModel, onClose: () -> Unit) {
             }
             SectionTitle(stringResource(R.string.mes))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BookLists.MONTHS.forEachIndexed { i, m -> FilterChip(filter.month == i + 1, { viewModel.updateFilter { it.copy(month = if (it.month == i + 1) null else i + 1) } }, { Text(m) }) }
+                BookLists.MONTHS.forEachIndexed { i, m -> FilterChip(filter.month == i + 1, { viewModel.updateFilter { it.withMonth(if (it.month == i + 1) null else i + 1) } }, { Text(m) }) }
             }
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton({ viewModel.updateFilter { BookFilter(query = it.query, year = it.year) } }, Modifier.weight(1f)) { Text(stringResource(R.string.restablecer)) }

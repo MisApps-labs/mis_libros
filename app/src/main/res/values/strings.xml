@@ -184,6 +184,9 @@
     <string name="ultima_copia">Última copia: %1$s</string>
     <string name="aun_no_hay_ninguna_copia">Aún no se ha hecho ninguna</string>
     <string name="la_ultima_copia_ha_fallado">No se pudo hacer la última copia. Toca para elegir la carpeta otra vez.</string>
+    <string name="hacer_copia_ahora">Hacer copia ahora</string>
+    <string name="guardando_la_copia">Guardando la copia…</string>
+    <string name="no_hay_libros_que_copiar">Todavía no hay libros que copiar</string>
     <string name="restaurar_una_copia">Restaurar una copia</string>
     <string name="anade_lo_que_falte_sin">Añade lo que falte, sin borrar nada</string>
     <string name="restaurar_la_copia_previa_a">Restaurar la copia previa a conectar</string>
@@ -432,6 +435,8 @@
     <string name="juntar_en_una_sola_ficha">¿Juntar en una sola ficha?</string>
     <string name="se_queda_la_mas_completa">Se queda la más completa con los datos que le falten de las otras. Lo que no coincida queda anotado en la ficha, y las otras van a la papelera.</string>
     <string name="nueva_cita_o_apunte">Nueva cita o apunte</string>
+    <string name="editar_cita_o_apunte">Editar cita o apunte</string>
+    <string name="ver_sus_libros">Ver sus libros leídos</string>
     <string name="texto">Texto</string>
     <string name="pagina_opcional">Página (opcional)</string>
     <string name="citas_y_apuntes">Citas y apuntes</string>
@@ -454,6 +459,11 @@
     <string name="genero_favorito">Género favorito</string>
     <string name="mis_favoritos">Mis favoritos</string>
     <string name="hecho_con_mis_libros">Hecho con Mis Libros</string>
+    <string name="quitar_objetivo">Quitar objetivo</string>
+    <string name="ya_estaba_en_la_lista">Ya estaba en la lista: %1$s</string>
+    <string name="leido_el_codigo">Leído: %1$s</string>
+    <string name="widget_preview_title">El faro del fin del mundo</string>
+    <string name="widget_preview_percent" formatted="false">65 %</string>
     <plurals name="libros_anadidos">
         <item quantity="one">%d libro añadido</item>
         <item quantity="many">%d libros añadidos</item>

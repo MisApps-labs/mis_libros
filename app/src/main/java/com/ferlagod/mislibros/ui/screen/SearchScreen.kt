@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -146,7 +146,7 @@ fun SearchScreen(
                         TextButton(onManual) { Text(stringResource(R.string.escribirlo_a_mano)) }
                     } }
                     p.results.isEmpty() && !p.loading -> item { EmptyState(Icons.Rounded.SearchOff, stringResource(R.string.no_aparece), message = stringResource(R.string.prueba_solo_con_el_titulo)) { FilledTonalButton(onManual) { Text(stringResource(R.string.escribirlo_a_mano)) } } }
-                    else -> items(p.results, key = { it.refs.first().toString() }) { c -> CandidateRow(c, owned = target == null && books.orEmpty().any { b -> BookMatcher.isSameBook(b.title, b.authors, c.title, c.authors.map { Author(it) }) }) { focus.clearFocus(); viewModel.select(c) } }
+                    else -> itemsIndexed(p.results, key = { i, c -> "${c.refs.firstOrNull()}-$i" }) { _, c -> CandidateRow(c, owned = target == null && books.orEmpty().any { b -> BookMatcher.isSameBook(b.title, b.authors, c.title, c.authors.map { Author(it) }) }) { focus.clearFocus(); viewModel.select(c) } }
                 }
             }
         }

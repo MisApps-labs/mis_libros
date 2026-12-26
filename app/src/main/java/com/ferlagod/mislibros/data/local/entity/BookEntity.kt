@@ -11,6 +11,7 @@ import androidx.room.PrimaryKey
 import com.ferlagod.mislibros.data.local.model.Author
 import com.ferlagod.mislibros.data.local.model.Quote
 import com.ferlagod.mislibros.data.local.model.SyncStatus
+import java.time.LocalDate
 
 /**
  * Un libro: leído, a medias, por leer o abandonado.
@@ -88,4 +89,18 @@ data class BookEntity(
 ) {
     val isReading: Boolean get() = !isRead && !isAbandoned && progress != null
     val isWishlist: Boolean get() = !isRead && !isAbandoned && progress == null
+
+    /**
+     * Pasa a leído. Si no tenía fecha se pone la de hoy, que es lo normal. El día solo si se estaba
+     * leyendo: de uno por leer no se sabe cuándo se terminó.
+     */
+    fun asRead(today: LocalDate): BookEntity {
+        val read = copy(isRead = true, isAbandoned = false, progress = null)
+        if (isRead || readYear != null || readMonth != null) return read
+        return read.copy(readYear = today.year, readMonth = today.monthValue, readDay = today.dayOfMonth.takeIf { isReading })
+    }
+
+    // El día es de una fecha concreta: con otro mes u otro año ya no vale.
+    fun withReadMonth(month: Int?) = if (month == readMonth) this else copy(readMonth = month, readDay = null)
+    fun withReadYear(year: Int?) = if (year == readYear) this else copy(readYear = year, readDay = null)
 }

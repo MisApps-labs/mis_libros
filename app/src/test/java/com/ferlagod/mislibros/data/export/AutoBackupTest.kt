@@ -101,6 +101,18 @@ class AutoBackupTest {
     }
 
     @Test
+    fun failingToCleanUpIsNotAFailedCopy() {
+        addBook()
+        repeat(3) { backup(it.toLong()) }
+        provider.failDeletes = true
+        assertTrue(backup(3))
+        assertEquals(4, files().size)
+        provider.failDeletes = false
+        backup(4)
+        assertEquals("la siguiente recoge las que sobran", 3, files().size)
+    }
+
+    @Test
     fun aFailedCopyLosesNothing() {
         addBook()
         repeat(3) { backup(it.toLong()) }
@@ -115,6 +127,7 @@ class AutoBackupTest {
     class FakeFolder : DocumentsProvider() {
         lateinit var dir: File
         var failWrites = false
+        var failDeletes = false
 
         private fun file(id: String) = if (id == ROOT) dir else File(dir, id)
         private fun cursor(ids: List<String>) = MatrixCursor(arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME))
@@ -126,7 +139,7 @@ class AutoBackupTest {
         override fun queryChildDocuments(parent: String, projection: Array<out String>?, sort: String?): Cursor = cursor(dir.list()!!.toList())
         override fun isChildDocument(parent: String, id: String) = true
         override fun createDocument(parent: String, mime: String, name: String): String = name.also { File(dir, it).createNewFile() }
-        override fun deleteDocument(id: String) { file(id).delete() }
+        override fun deleteDocument(id: String) { if (failDeletes) throw IllegalStateException("no se deja"); file(id).delete() }
         override fun openDocument(id: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor {
             if (failWrites) throw FileNotFoundException("sin sitio")
             return ParcelFileDescriptor.open(file(id), ParcelFileDescriptor.parseMode(mode))

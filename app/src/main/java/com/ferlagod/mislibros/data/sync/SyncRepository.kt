@@ -33,6 +33,7 @@ import com.ferlagod.mislibros.data.remote.webdav.WebDavAuthException
 import com.ferlagod.mislibros.data.remote.webdav.WebDavClient
 import com.ferlagod.mislibros.data.remote.webdav.WebDavException
 import com.ferlagod.mislibros.data.remote.webdav.WebDavPreconditionFailedException
+import com.ferlagod.mislibros.ui.widget.ReadingWidget
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
@@ -201,6 +202,8 @@ class SyncRepository private constructor(context: Context) {
             val now = System.currentTimeMillis()
             authPreferences.setLastSync(now)
             _syncState.value = SyncState.Success(now, warnings, protectedBooks)
+            // Un avance apuntado en otro dispositivo también tiene que verse en el widget.
+            ReadingWidget.refresh(appContext)
             Result.success(Unit)
         } catch (e: CancellationException) {
             _syncState.value = SyncState.Idle
@@ -395,7 +398,14 @@ class SyncRepository private constructor(context: Context) {
             val name = coverFile(id)
             if (coverStore.exists(id) || name !in remote) continue
             val bytes = client.downloadOrNull(name) ?: continue
-            coverStore.write(id, bytes)
+            // Un fichero cortado o que no es una imagen se quedaría para siempre como portada rota.
+            val jpeg = CoverStore.toJpeg(bytes, keepIfReady = true)
+            if (jpeg == null) {
+                Log.w(TAG, "Portada no válida $name")
+                warnings++
+                continue
+            }
+            coverStore.write(id, jpeg)
             coverDao.upsert(CoverEntity(id, isUploaded = true))
         }
     }
@@ -486,9 +496,11 @@ class SyncRepository private constructor(context: Context) {
         if (etag != null && authPreferences.getUploadedHash(GOALS_FILE) == mark(etag, local)) return
         val theirs = if (etag == null) emptyList()
             else downloadRecord(GOALS_FILE) { RemoteCodec.decodeGoals(client.downloadText(GOALS_FILE)) } ?: return
-        val merged = SyncMerger.mergeGoals(local, theirs)
-        // Solo lo que venía de fuera: si acabas de cambiar un objetivo aquí, no se pisa.
-        goalDao.upsertAll(merged - local.toSet())
+        val merged = database.withTransaction {
+            // Se lee otra vez: un objetivo cambiado durante la descarga no se puede pisar.
+            val current = goalDao.getAll()
+            SyncMerger.mergeGoals(current, theirs).also { goalDao.upsertAll(it - current.toSet()) }
+        }
         val finalTag = if (merged == theirs.sortedBy { it.year }) etag
             else (putGuarded(client, GOALS_FILE, RemoteCodec.encodeGoals(merged), etag) ?: return).value
         authPreferences.setUploadedHash(GOALS_FILE, mark(finalTag, merged))

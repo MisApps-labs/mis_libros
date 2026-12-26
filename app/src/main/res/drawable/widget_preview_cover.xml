@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Portada inventada para la vista previa del widget: un faro de noche. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="44dp"
+    android:height="66dp"
+    android:viewportWidth="44"
+    android:viewportHeight="66">
+    <path android:fillColor="#FF2F4A5E" android:pathData="M0,0h44v66h-44z" />
+    <path android:fillColor="#66FFE9A8" android:pathData="M22,20L44,10v18z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M18,24h8l3,30h-14z" />
+    <path android:fillColor="#FF8C4460" android:pathData="M17.4,30h9.2l0.6,6h-10.4zM16.2,42h11.6l0.6,6h-12.8z" />
+    <path android:fillColor="#FFFFE9A8" android:pathData="M19,17h6v7h-6z" />
+    <path android:fillColor="#FF8C4460" android:pathData="M18,17l4,-5l4,5z" />
+    <path android:fillColor="#FF1D3040" android:pathData="M0,54h44v12h-44z" />
+</vector>

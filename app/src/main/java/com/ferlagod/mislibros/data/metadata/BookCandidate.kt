@@ -57,6 +57,7 @@ data class BookCandidate(
 
     /** ¿Es el mismo libro que [other]? Sirve para no enseñarlo una vez por catálogo. */
     fun sameAs(other: BookCandidate): Boolean {
+        if (refs.any { it.key.isNotEmpty() && it in other.refs }) return true
         if (isbn.isNotEmpty() && isbn == other.isbn) return true
         return BookMatcher.titleKey(title) == BookMatcher.titleKey(other.title) &&
             BookMatcher.shareAuthor(authors.map { Author(it) }, other.authors.map { Author(it) })

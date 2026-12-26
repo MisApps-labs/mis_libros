@@ -164,7 +164,7 @@ object BookImporter {
         val fromApp = hasShelves || isCalibre
         // Por dentro Calibre puntúa de 0 a 10 (media estrella es un 1). Se nota si algo pasa de 5.
         val ratingColumn = table.mapping.indexOf(ImportField.RATING)
-        val outOfTen = isCalibre && ratingColumn >= 0 && table.sheet.rows.drop(table.headerIndex + 1).any { (it.cells.getOrNull(ratingColumn)?.trim()?.toDoubleOrNull() ?: 0.0) > 5 }
+        val outOfTen = isCalibre && ratingColumn >= 0 && table.sheet.rows.drop(table.headerIndex + 1).any { (decimal(it.cells.getOrNull(ratingColumn).orEmpty()) ?: 0.0) > 5 }
 
         return table.sheet.rows.drop(table.headerIndex + 1).mapNotNull { row ->
             fun cell(field: ImportField): String {
@@ -196,7 +196,7 @@ object BookImporter {
             val date = parseDate(rawDate)
             val year = date?.year ?: cell(ImportField.YEAR).trim().toIntOrNull()?.takeIf { it in 1900..2100 } ?: defaultYear
             val rawRating = cell(ImportField.RATING).trim().ifEmpty { cell(ImportField.STARS).trim() }
-                .takeUnless { fromApp && it.toDoubleOrNull() == 0.0 }.orEmpty() // en Goodreads, 0 = sin puntuar
+                .takeUnless { fromApp && decimal(it) == 0.0 }.orEmpty() // en Goodreads, 0 = sin puntuar
 
             val shelf = if (hasShelves) shelf(cell(ImportField.SHELF)) else if (isCalibre) Shelf.OTHER else Shelf.READ
             // De una estantería propia no se sabe si está leído: lo dicen la fecha o la nota.
@@ -208,7 +208,7 @@ object BookImporter {
             }
             if (isRead && year == null) warnings += ImportWarning.NO_YEAR
 
-            val rating = if (outOfTen) rawRating.toDoubleOrNull()?.div(2)?.takeIf { it in 0.5..5.0 } else parseRating(rawRating)
+            val rating = if (outOfTen) decimal(rawRating)?.div(2)?.takeIf { it in 0.5..5.0 } else parseRating(rawRating)
             when {
                 rawRating.isEmpty() -> if (!fromApp) warnings += ImportWarning.NO_RATING
                 rating == null -> warnings += ImportWarning.BAD_RATING
@@ -323,12 +323,15 @@ object BookImporter {
     private fun valid(year: Int?, month: Int, day: Int?): ReadDate? =
         if (month in 1..12 && (day == null || day in 1..31) && (year == null || year in 1900..2100)) ReadDate(year, month, day) else null
 
+    /** Una hoja guardada con Excel en español trae «4,5» aunque el fichero venga de Calibre o Goodreads. */
+    private fun decimal(raw: String): Double? = raw.trim().replace(',', '.').toDoubleOrNull()
+
     /** Entiende «4», «4.5», «4,5», «4/5» y «⭐⭐⭐⭐». Fuera de 0,5-5 devuelve null. */
     fun parseRating(raw: String): Double? {
         val text = raw.trim()
         if (text.isEmpty()) return null
         val stars = text.count { it == '⭐' || it == '★' }
         if (stars > 0) return stars.toDouble().takeIf { it <= 5 }
-        return text.replace(',', '.').removeSuffix("/5").trim().toDoubleOrNull()?.takeIf { it in 0.5..5.0 }
+        return decimal(text.removeSuffix("/5"))?.takeIf { it in 0.5..5.0 }
     }
 }

@@ -17,6 +17,8 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -41,8 +43,11 @@ class AutoBackup(private val context: Context) {
         val tmp = File.createTempFile("copia_", ".zip", context.cacheDir)
         try {
             BackupManager(context).writeCopy(tmp)
-            val created = save(tmp, tree, "$PREFIX${now.format(STAMP)}.zip")
-            deleteOld(tree, DocumentsContract.getDocumentId(created))
+            // «Hacer copia ahora» puede coincidir con la de cada día: cada una borraría contando mal.
+            LOCK.withLock {
+                val created = save(tmp, tree, "$PREFIX${now.format(STAMP)}.zip")
+                deleteOld(tree, DocumentsContract.getDocumentId(created))
+            }
         } finally {
             tmp.delete()
         }
@@ -92,13 +97,16 @@ class AutoBackup(private val context: Context) {
         }
         // El nombre lleva la fecha, así que ordenar por nombre es ordenar por antigüedad.
         others.sortedByDescending { it.first }.drop(MAX_COPIES - 1).forEach { (_, id) ->
-            DocumentsContract.deleteDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, id))
+            // La copia nueva ya está guardada: que sobre una antigua no la convierte en un fallo.
+            runCatching { DocumentsContract.deleteDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, id)) }
+                .onFailure { Log.w(TAG, "No se pudo borrar una copia antigua", it) }
         }
     }
 
     companion object {
         const val MAX_COPIES = 3
         private const val TAG = "AutoBackup"
+        private val LOCK = Mutex()
         private const val PREFIX = "mislibros-auto-"
         private val STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd_HHmmss", Locale.ROOT)
 

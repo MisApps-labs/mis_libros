@@ -37,12 +37,13 @@ class GoogleBooksSource(private val http: CatalogHttp, private val key: String =
 
     private fun parseVolume(volume: JSONObject): BookCandidate? {
         val info = volume.optJSONObject("volumeInfo") ?: return null
+        val key = volume.text("id").ifEmpty { return null }
         val title = info.text("title").ifEmpty { return null }
         val subtitle = info.text("subtitle")
         val isbns = info.optJSONArray("industryIdentifiers").objects().map { IsbnUtils.normalize(it.text("identifier")) }.filter { IsbnUtils.hasValidChecksum(it) }
         val images = info.optJSONObject("imageLinks")
         return BookCandidate(
-            refs = listOf(SourceRef(id, volume.text("id"))),
+            refs = listOf(SourceRef(id, key)),
             title = if (subtitle.isEmpty()) title else "$title: $subtitle",
             authors = info.optJSONArray("authors").strings().distinct().take(6),
             editionYear = MetadataText.year(info.text("publishedDate")),

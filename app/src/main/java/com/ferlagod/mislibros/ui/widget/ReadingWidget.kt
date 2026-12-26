@@ -13,6 +13,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
 import com.ferlagod.mislibros.MainActivity
@@ -21,6 +22,7 @@ import com.ferlagod.mislibros.data.cover.CoverStore
 import com.ferlagod.mislibros.data.library.LibraryRepository
 import com.ferlagod.mislibros.data.local.entity.BookEntity
 import com.ferlagod.mislibros.data.local.model.ReadingProgress
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -47,6 +49,7 @@ class ReadingWidget : AppWidgetProvider() {
     }
 
     companion object {
+        private const val TAG = "ReadingWidget"
         const val EXTRA_BOOK = "com.ferlagod.mislibros.BOOK"
         const val EXTRA_PROGRESS = "com.ferlagod.mislibros.PROGRESS"
 
@@ -56,9 +59,16 @@ class ReadingWidget : AppWidgetProvider() {
             if (ids.isNotEmpty()) CoroutineScope(Dispatchers.IO).launch { draw(context, manager, ids) }
         }
 
+        /** Se llama desde corrutinas sueltas: un fallo aquí cerraría la app entera por un adorno. */
         private suspend fun draw(context: Context, manager: AppWidgetManager, ids: IntArray) {
-            val book = LibraryRepository(context).books.first().filter { it.isReading }.maxByOrNull { it.updatedAt }
-            manager.updateAppWidget(ids, views(context, book))
+            try {
+                val book = LibraryRepository(context).books.first().filter { it.isReading }.maxByOrNull { it.updatedAt }
+                manager.updateAppWidget(ids, views(context, book))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "No se pudo dibujar el widget", e)
+            }
         }
 
         internal fun views(context: Context, book: BookEntity?): RemoteViews {

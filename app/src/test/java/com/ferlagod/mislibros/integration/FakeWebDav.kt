@@ -28,6 +28,9 @@ class FakeWebDav(private val root: String) : Dispatcher() {
     val files = ConcurrentHashMap<String, Entry>()
     val dirs: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private var rootExists = false
+
+    /** Para hacer algo justo mientras se descarga un fichero. */
+    @Volatile var onGet: (String) -> Unit = {}
     private val counter = AtomicLong()
 
     fun put(name: String, bytes: ByteArray) {
@@ -58,7 +61,7 @@ class FakeWebDav(private val root: String) : Dispatcher() {
             }
             "PROPFIND" -> propfind(isRoot, name.trimEnd('/'), request.getHeader("Depth") ?: "1")
             "HEAD" -> MockResponse().setResponseCode(200)
-            "GET" -> files[name]?.let { MockResponse().setBody(Buffer().write(it.bytes)).setHeader("ETag", "\"${it.etag}\"") }
+            "GET" -> files[name]?.also { onGet(name) }?.let { MockResponse().setBody(Buffer().write(it.bytes)).setHeader("ETag", "\"${it.etag}\"") }
                 ?: MockResponse().setResponseCode(404)
             "DELETE" -> { files.remove(name); MockResponse().setResponseCode(204) }
             "PUT" -> {

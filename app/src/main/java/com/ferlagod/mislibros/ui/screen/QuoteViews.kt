@@ -4,6 +4,7 @@
 
 package com.ferlagod.mislibros.ui.screen
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -59,27 +60,34 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Date
 
-/** Escribir una cita o un apunte. [page] es la página por la que se va: suele ser la de la cita. */
+/**
+ * Escribir una cita o un apunte, o corregir [quote]. [page] es la página por la que se va: suele
+ * ser la de una cita nueva.
+ */
 @Composable
-internal fun QuoteDialog(page: Int?, onDismiss: () -> Unit, onSave: (Quote) -> Unit) {
-    var text by rememberSaveable { mutableStateOf("") }
-    var pageText by rememberSaveable { mutableStateOf(page?.takeIf { it > 0 }?.toString().orEmpty()) }
+internal fun QuoteDialog(page: Int?, quote: Quote? = null, onDismiss: () -> Unit, onSave: (Quote) -> Unit) {
+    var text by rememberSaveable { mutableStateOf(quote?.text.orEmpty()) }
+    var pageText by rememberSaveable { mutableStateOf((if (quote != null) quote.page else page)?.takeIf { it > 0 }?.toString().orEmpty()) }
     AlertDialog(
-        onDismissRequest = onDismiss, title = { Text(stringResource(R.string.nueva_cita_o_apunte)) },
+        onDismissRequest = onDismiss, title = { Text(stringResource(if (quote == null) R.string.nueva_cita_o_apunte else R.string.editar_cita_o_apunte)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(text, { text = it }, label = { Text(stringResource(R.string.texto)) }, minLines = 3, maxLines = 8, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
                 OutlinedTextField(pageText, { t -> pageText = t.filter { it.isDigit() }.take(5) }, label = { Text(stringResource(R.string.pagina_opcional)) }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
             }
         },
-        confirmButton = { TextButton({ onSave(Quote(text.trim(), pageText.toIntOrNull()?.takeIf { it > 0 })) }, enabled = text.isNotBlank()) { Text(stringResource(R.string.guardar)) } },
+        confirmButton = { TextButton({
+            val typed = Quote(text.trim(), pageText.toIntOrNull()?.takeIf { it > 0 })
+            // El id y la fecha son los de siempre: con otro id, al sincronizar saldrían las dos.
+            onSave(if (quote == null) typed else quote.copy(text = typed.text, page = typed.page))
+        }, enabled = text.isNotBlank()) { Text(stringResource(R.string.guardar)) } },
         dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } }
     )
 }
 
-/** Citas de un libro, en la ficha. */
+/** Citas de un libro, en la ficha. Tocar una la abre para corregirla. */
 @Composable
-internal fun QuotesSection(quotes: List<Quote>, onAdd: () -> Unit, onDelete: (Quote) -> Unit) {
+internal fun QuotesSection(quotes: List<Quote>, onAdd: () -> Unit, onEdit: (Quote) -> Unit, onDelete: (Quote) -> Unit) {
     var deleting by remember { mutableStateOf<Quote?>(null) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         SectionTitle(stringResource(R.string.citas_y_apuntes), Modifier.weight(1f))
@@ -88,7 +96,7 @@ internal fun QuotesSection(quotes: List<Quote>, onAdd: () -> Unit, onDelete: (Qu
     if (quotes.isNotEmpty()) SectionCard {
         quotes.inOrder().forEachIndexed { i, q ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-            Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp)) {
+            Row(Modifier.clickable(onClickLabel = stringResource(R.string.editar)) { onEdit(q) }.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp)) {
                 Column(Modifier.weight(1f)) {
                     SelectionContainer { Text(q.text, style = MaterialTheme.typography.bodyMedium) }
                     val day = if (q.createdAt > 0) DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(q.createdAt)) else ""

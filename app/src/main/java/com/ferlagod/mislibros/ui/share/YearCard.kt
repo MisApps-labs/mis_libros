@@ -19,8 +19,6 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
 import androidx.core.content.FileProvider
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.withClip
@@ -64,6 +62,8 @@ object YearCard {
     suspend fun share(context: Context, year: Int, books: List<BookEntity>, covers: CoverStore) {
         val file = withContext(Dispatchers.IO) {
             val dir = File(context.cacheDir, "compartir").apply { mkdirs() }
+            // La app que recibió la anterior ya la ha leído: no hace falta guardar una por año.
+            dir.listFiles { f -> f.extension == "png" }?.forEach { it.delete() }
             val bitmap = draw(context, year, books, covers)
             File(dir, "mi-$year-en-libros.png").also { f ->
                 f.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -110,9 +110,10 @@ object YearCard {
             top += 140f
         }
 
-        val best = favourites(books, year)
+        // Primero se leen: si falta el fichero de todas, el título se quedaría sin nada debajo.
+        val best = favourites(books, year).mapNotNull { BitmapFactory.decodeFile(covers.file(it.coverId!!).path) }
         if (best.isNotEmpty()) canvas.text(resources.getString(R.string.mis_favoritos), MARGIN, top, 34f, SOFT)
-        collage(canvas, best.mapNotNull { BitmapFactory.decodeFile(covers.file(it.coverId!!).path) }, RectF(MARGIN, top + 56f, WIDTH - MARGIN, HEIGHT - 110f))
+        collage(canvas, best, RectF(MARGIN, top + 56f, WIDTH - MARGIN, HEIGHT - 110f))
         canvas.text(resources.getString(R.string.hecho_con_mis_libros), MARGIN, HEIGHT - 80f, 30f, SOFT)
         return bitmap
     }

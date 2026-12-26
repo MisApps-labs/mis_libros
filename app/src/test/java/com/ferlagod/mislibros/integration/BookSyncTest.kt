@@ -4,6 +4,8 @@
 
 package com.ferlagod.mislibros.integration
 
+import android.graphics.Bitmap
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.flow.first
 import com.ferlagod.mislibros.data.local.pref.AppSettings
 import com.ferlagod.mislibros.data.local.entity.GoalEntity
@@ -37,10 +39,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** El motor de sincronización completo contra un servidor WebDAV falso. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE) // las portadas se comprueban de verdad
 class BookSyncTest {
 
     private val root = "/dav/MisLibros"
@@ -165,10 +169,27 @@ class BookSyncTest {
     fun booksFromAnotherPhoneArrive() {
         val other = faro.copy(id = "otro", title = "Desde la tableta", coverId = "c9", updatedAt = 5)
         dav.put("libro_otro.json", RemoteCodec.encodeBook(other).toByteArray())
-        dav.put("portada_c9.jpg", byteArrayOf(9))
+        dav.put("portada_c9.jpg", jpeg())
         sync()
         assertEquals("Desde la tableta", get("otro")!!.title)
         assertTrue(CoverStore(context).exists("c9"))
+    }
+
+    private fun jpeg() = ByteArrayOutputStream().also { Bitmap.createBitmap(60, 90, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+
+    @Test
+    fun aBrokenCoverIsSkippedAndReported() {
+        dav.put("libro_otro.json", RemoteCodec.encodeBook(faro.copy(id = "otro", coverId = "rota", updatedAt = 5)).toByteArray())
+        dav.put("portada_rota.jpg", "<html>Error 500</html>".toByteArray())
+        sync()
+        assertEquals("el libro llega igual", "El faro", get("otro")!!.title)
+        assertFalse(CoverStore(context).exists("rota"))
+        assertEquals(1, (sync.syncState.value as SyncState.Success).warnings)
+        // Cuando el otro móvil la arregla, llega.
+        dav.put("portada_rota.jpg", jpeg())
+        sync()
+        assertTrue(CoverStore(context).exists("rota"))
+        assertEquals(0, (sync.syncState.value as SyncState.Success).warnings)
     }
 
     @Test
@@ -219,6 +240,17 @@ class BookSyncTest {
         library.setGoal(2026, 40); sync()
         assertEquals(mapOf(2025 to 12, 2026 to 40), library.goals.first())
         assertEquals(40, JSONObject(dav.text("objetivos.json")!!).getJSONObject("goals").getJSONObject("2026").getInt("books"))
+    }
+
+    @Test
+    fun aGoalChangedDuringTheDownloadWins() = runBlocking {
+        library.setGoal(2026, 30); sync()
+        dav.put("objetivos.json", RemoteCodec.encodeGoals(listOf(GoalEntity(2025, 12, 5), GoalEntity(2026, 20, System.currentTimeMillis()))).toByteArray())
+        // Justo mientras baja el fichero, se cambia aquí.
+        dav.onGet = { name -> if (name == "objetivos.json") runBlocking { db.goalDao().upsertAll(listOf(GoalEntity(2026, 50, System.currentTimeMillis() + 1_000))) } }
+        sync()
+        assertEquals(mapOf(2025 to 12, 2026 to 50), library.goals.first())
+        assertEquals(50, JSONObject(dav.text("objetivos.json")!!).getJSONObject("goals").getJSONObject("2026").getInt("books"))
     }
 
     @Test

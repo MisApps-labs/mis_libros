@@ -10,6 +10,8 @@ import com.ferlagod.mislibros.data.local.model.Author
 import com.ferlagod.mislibros.data.local.model.BookFormat
 import com.ferlagod.mislibros.data.local.model.Quote
 import com.ferlagod.mislibros.data.local.model.ReadingPace
+import com.ferlagod.mislibros.data.local.model.Tags
+import com.ferlagod.mislibros.data.local.model.with
 import com.ferlagod.mislibros.data.stats.ReadingStats
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -48,6 +50,42 @@ class LibraryLogicTest {
         assertEquals(listOf<Any?>(401, 201, 1, "B"), listOf(s.pages, s.averagePages, s.withoutPages, s.longest?.title))
         assertEquals(listOf("D"), BookFilter(abandoned = true).apply(books).map { it.title })
         assertTrue(BookFilter().applyReading(books).isEmpty())
+    }
+
+    @Test
+    fun abandonedBooksIgnoreDatesAndRatings() {
+        val books = listOf(book("Leído") { copy(rating = 5.0) }, wish("Dejado") { copy(progress = 30.0, isAbandoned = true, genre = "Terror") })
+        fun titles(f: BookFilter) = f.apply(books).map { it.title }
+        assertEquals(listOf("Dejado"), titles(BookFilter(abandoned = true, year = 2025, month = 3, minRating = 4.0, stars = 5)))
+        assertEquals("los demás filtros sí valen", emptyList<String>(), titles(BookFilter(abandoned = true, genre = "Otro")))
+        val on = BookFilter(year = 2025, month = 3, minRating = 4.0, stars = 5, genre = "Terror").withAbandoned(true)
+        assertEquals(BookFilter(genre = "Terror", abandoned = true), on)
+        assertEquals("elegir un año vuelve a los leídos", listOf("Leído"), titles(on.copy(genre = null).withYear(2025)))
+        assertTrue("«Todos» no es un año", on.withYear(null).abandoned)
+        assertFalse(on.withMonth(3).abandoned || on.withMinRating(4.0).abandoned)
+    }
+
+    @Test
+    fun finishingFillsInTheDate() {
+        val today = LocalDate.of(2026, 5, 9)
+        fun date(b: BookEntity) = listOf(b.readYear, b.readMonth, b.readDay)
+        assertEquals(listOf(2026, 5, 9), date(wish("A") { copy(progress = 80.0) }.asRead(today)))
+        assertEquals("de uno por leer no se sabe el día", listOf(2026, 5, null), date(wish("A").asRead(today)))
+        val old = book("A") { copy(readDay = 4) }
+        assertEquals("la fecha que había no se toca", old, old.asRead(today))
+        assertEquals(4, old.withReadMonth(3).withReadYear(2025).readDay)
+        assertNull(old.withReadMonth(4).readDay)
+        assertNull(old.withReadYear(2024).readDay)
+        assertTrue(wish("A") { copy(progress = 80.0) }.asRead(today).let { it.isRead && it.progress == null })
+    }
+
+    @Test
+    fun mergingTwoBooksInProgressKeepsTheFurthest() {
+        val a = wish("El faro") { copy(progress = 20.0, genre = "Terror", pages = 200) }
+        val b = wish("El faro") { copy(progress = 65.0) }
+        for (order in listOf(listOf(a, b), listOf(b, a))) assertEquals(65.0, Duplicates.merge(order).progress!!, 0.0)
+        assertEquals("uno por leer no cuenta", 20.0, Duplicates.merge(listOf(a, wish("El faro"))).progress!!, 0.0)
+        assertNull("si uno está leído, está leído", Duplicates.merge(listOf(b, book("El faro"))).progress)
     }
 
     @Test
@@ -125,8 +163,50 @@ class LibraryLogicTest {
 
     @Test
     fun formatsAreRecognised() {
-        val cases = mapOf("Mass Market Paperback" to "papel", "Hardcover" to "papel", "Kindle Edition" to "ebook", "epub, pdf" to "ebook", "Digital Audiobook" to "audiolibro", "audio" to "audiolibro", "Manga" to "comic", "Biblioteca" to "biblioteca", "raro" to "", "" to "")
+        val cases = mapOf("Mass Market Paperback" to "papel", "Hardcover" to "papel", "Kindle Edition" to "ebook", "epub, pdf" to "ebook", "Libro electrónico" to "ebook", "Digital Audiobook" to "audiolibro", "audio" to "audiolibro", "Manga" to "comic", "Biblioteca" to "biblioteca", "raro" to "", "" to "")
         for ((raw, key) in cases) assertEquals(raw, key, BookFormat.keyFor(raw))
+    }
+
+    @Test
+    fun formatNamesCanBeImportedBack() {
+        for (f in BookFormat.entries) assertEquals(f.key, BookFormat.keyFor(BookLists.formatName(f.key)))
+        assertEquals("lo escrito a mano se deja igual", "pergamino", BookLists.formatName("pergamino"))
+        val books = listOf(book("El faro") { copy(format = "ebook") })
+        assertTrue("| Libro electrónico |" in BookLists.readMarkdown(books) && ";Libro electrónico;" in BookLists.csv(books))
+    }
+
+    @Test
+    fun searchLooksInQuotes() {
+        val books = listOf(book("El faro") { copy(quotes = listOf(Quote("Era de noche"), Quote("El océano callaba"))) }, book("Plomo"))
+        assertEquals(listOf("El faro"), BookFilter(query = "oceano").apply(books).map { it.title })
+        assertEquals("también con palabras del título", listOf("El faro"), BookFilter(query = "faro noche").apply(books).map { it.title })
+        assertTrue(BookFilter(query = "ballena").apply(books).isEmpty())
+    }
+
+    @Test
+    fun editingAQuoteKeepsItsPlace() {
+        val a = Quote("Uno", 1)
+        val b = Quote("Dos", 2)
+        val fixed = a.copy(text = "Uno, corregida", page = null)
+        assertEquals(listOf(fixed, b), listOf(a, b).with(fixed))
+        assertEquals("si no estaba, se añade", listOf(b, a), listOf(b).with(a))
+    }
+
+    @Test
+    fun authorFilterAcceptsTheNameAsWrittenInTheBook() {
+        val books = listOf(book("A") { copy(authors = listOf(Author("Albert Uderzo"))) }, book("B") { copy(authors = listOf(Author("Uderzo"))) }, book("C"))
+        for (name in listOf("Uderzo", "Albert Uderzo", "A. Uderzo")) assertEquals(name, setOf("A", "B"), BookFilter(author = name).apply(books).map { it.title }.toSet())
+    }
+
+    @Test
+    fun tagSuggestions() {
+        val used = listOf("Club", "fantasía", "mar", "marítimo")
+        assertEquals(listOf("fantasía", "marítimo"), Tags.missing(used, "club, MAR"))
+        assertEquals("mar", Tags.add("", "mar", used))
+        assertEquals("Club, mar", Tags.add("Club, ", "mar", used))
+        assertEquals("completa lo que está a medias", "Club, fantasía", Tags.add("Club, fan", "fantasía", used))
+        assertEquals("«mar» ya es una etiqueta", "mar, marítimo", Tags.add("mar", "marítimo", used))
+        assertEquals("nueva, mar", Tags.add("nueva", "mar", used))
     }
 
     @Test

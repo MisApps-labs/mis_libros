@@ -4,6 +4,7 @@
 
 package com.ferlagod.mislibros.ui.screen
 
+import android.util.Log
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -53,6 +55,7 @@ import com.ferlagod.mislibros.ui.share.YearCard
 import com.ferlagod.mislibros.ui.viewmodel.LibraryViewModel
 import java.text.NumberFormat
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -112,6 +115,7 @@ fun StatsScreen(viewModel: LibraryViewModel, onOpen: (String) -> Unit, onSeries:
 @Composable
 private fun ShareYearButton(viewModel: LibraryViewModel, year: Int) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var working by remember { mutableStateOf(false) }
     FilledTonalButton({
@@ -119,6 +123,11 @@ private fun ShareYearButton(viewModel: LibraryViewModel, year: Int) {
         scope.launch {
             try {
                 YearCard.share(context, year, viewModel.books.value.orEmpty(), viewModel.covers)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) { // sin espacio, o ninguna app que acepte imágenes
+                Log.w("StatsScreen", "No se pudo compartir la imagen", e)
+                viewModel.say(resources.getString(R.string.no_se_pudo_1_s, e.localizedMessage ?: e.javaClass.simpleName))
             } finally {
                 working = false
             }
@@ -142,7 +151,7 @@ private fun GoalCard(viewModel: LibraryViewModel, year: Int, read: Int) {
             if (goal > 0) LinearProgressIndicator({ (read.toFloat() / goal).coerceAtMost(1f) }, Modifier.fillMaxWidth(), gapSize = 0.dp, drawStopIndicator = {})
         }
     }
-    if (editing) TextDialog(stringResource(R.string.libros_que_quieres_leer_este), if (goal == 0) "" else goal.toString(), { editing = false }, number = true) { viewModel.setGoal(year, it.toIntOrNull() ?: 0) }
+    if (editing) TextDialog(stringResource(R.string.libros_que_quieres_leer_este), if (goal == 0) "" else goal.toString(), { editing = false }, number = true, removeLabel = stringResource(R.string.quitar_objetivo), onRemove = if (goal > 0) { { viewModel.setGoal(year, 0) } } else null) { viewModel.setGoal(year, it.toIntOrNull() ?: 0) }
 }
 
 @Composable

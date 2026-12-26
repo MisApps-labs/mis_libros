@@ -107,9 +107,11 @@ class BackupManager(private val context: Context) {
             var data: String? = null
             var total = 0L
             var count = 0
+            var entries = 0
             ZipInputStream(input).use { zip ->
                 while (true) {
                     val entry = zip.nextEntry ?: break
+                    if (++entries > MAX_ENTRIES) throw TooLargeException()
                     when {
                         entry.name == DATA_FILE -> data = zip.readLimited(MAX_DATA).toString(Charsets.UTF_8)
                         // Solo nombres esperados: una ruta como «../../algo» no pasa este filtro.
@@ -183,6 +185,8 @@ class BackupManager(private val context: Context) {
         // De sobra para una biblioteca enorme (las portadas de la app rondan los 100 KB) y muy por
         // debajo de lo que llenaría el móvil.
         private const val MAX_COVERS = 10_000
+        // También cuentan las que se saltan: millones de entradas vacías lo tendrían leyendo sin fin.
+        private const val MAX_ENTRIES = 25_000
         private const val MAX_COVERS_TOTAL = 1024L * 1024 * 1024
         private val COVER_NAME = Regex("portadas/[A-Za-z0-9_-]{1,80}\\.jpg")
     }

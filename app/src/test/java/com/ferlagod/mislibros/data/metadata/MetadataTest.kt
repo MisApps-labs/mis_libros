@@ -21,6 +21,7 @@ import okhttp3.mockwebserver.SocketPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -77,6 +78,21 @@ class MetadataTest {
         assertEquals(listOf<Any?>(2003, "9788484312451", "P", 48, "Español", "Uno\ndos"), listOf(c.editionYear, c.isbn, c.publisher, c.pages, c.language, c.synopsis))
         assertEquals("https://books.google.com/x?id=1&zoom=1", c.coverUrls.single())
         assertTrue(GoogleBooksSource(http, "clave").parseSearch("""{"totalItems":0}""").isEmpty())
+    }
+
+    @Test
+    fun theKeyIsNeverSentToAnotherSite() {
+        MockWebServer().use { other ->
+            other.start()
+            MockWebServer().use { server ->
+                server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", other.url("/")))
+                server.start()
+                val catalog = CatalogHttp(OkHttpClient())
+                assertThrows(CatalogHttp.HttpException::class.java) { runBlocking { catalog.getText(server.url("/").toString(), mapOf("X-goog-api-key" to "secreta")) } }
+                assertEquals("secreta", server.takeRequest().getHeader("X-goog-api-key"))
+                assertEquals(0, other.requestCount)
+            }
+        }
     }
 
     @Test
@@ -138,6 +154,19 @@ class MetadataTest {
         assertEquals(2, out.size)
         assertEquals(120, out[0].pages)
         assertEquals(2, out[0].refs.size)
+    }
+
+    @Test
+    fun theSameRecordIsNeverShownTwice() {
+        val ref = SourceRef(SourceId.GOOGLE_BOOKS, "abc")
+        val a = BookCandidate(listOf(SourceRef(SourceId.OPEN_LIBRARY, "x"), ref), "El faro", listOf("Ana Ruiz"))
+        val b = BookCandidate(listOf(ref), "The Lighthouse", listOf("A. R. Smith"))
+        assertTrue(a.sameAs(b) && b.sameAs(a))
+        assertFalse(a.sameAs(b.copy(refs = listOf(SourceRef(SourceId.APPLE_BOOKS, "abc")))))
+        assertFalse("sin clave no se sabe", a.copy(refs = listOf(ref.copy(key = ""))).sameAs(b.copy(refs = listOf(ref.copy(key = "")))))
+        assertEquals(1, MetadataService.combine(mapOf(SourceId.GOOGLE_BOOKS to listOf(b, b.copy(title = "Otra vez"))), "faro").size)
+        assertTrue(GoogleBooksSource(http, "k").parseSearch("""{"items":[{"volumeInfo":{"title":"Sin id"}}]}""").isEmpty())
+        assertTrue(AppleBooksSource(http).parse("""{"results":[{"kind":"ebook","trackName":"Sin id"}]}""").isEmpty())
     }
 
     @Test

@@ -55,7 +55,9 @@ object Duplicates {
      */
     fun merge(books: List<BookEntity>): BookEntity {
         val sorted = books.sortedWith(compareByDescending<BookEntity> { stage(it) }.thenByDescending { filled(it) }.thenBy { it.createdAt })
-        return sorted.drop(1).fold(sorted.first()) { main, other ->
+        return sorted.drop(1).fold(sorted.first()) { first, other ->
+            // Si los dos están a medias, vale por donde vas de verdad: el avance más alto.
+            val main = if (first.isReading && other.isReading) first.copy(progress = maxOf(first.progress ?: 0.0, other.progress ?: 0.0)) else first
             // El estado lo pone la ficha principal, que es la más avanzada. La fecha de la otra solo
             // vale si también está leída.
             val aligned = other.copy(

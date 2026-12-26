@@ -4,6 +4,7 @@
 
 package com.ferlagod.mislibros.data.importer
 
+import com.ferlagod.mislibros.util.TooLargeException
 import com.ferlagod.mislibros.util.readLimited
 import java.io.ByteArrayInputStream
 import java.io.IOException
@@ -36,6 +37,8 @@ object SpreadsheetReader {
 
     /** Tope de todo el .xlsx descomprimido: mil hojas de 50 MB pasarían el límite por fichero. */
     private const val MAX_TOTAL = 80 * 1024 * 1024
+    /** Un Excel normal tiene unas decenas de ficheros dentro. */
+    private const val MAX_ENTRIES = 5_000
 
     class UnsupportedFileException : IOException("Formato no reconocido")
 
@@ -54,9 +57,11 @@ object SpreadsheetReader {
     internal fun readXlsx(bytes: ByteArray, maxTotal: Int = MAX_TOTAL): List<SheetTable> {
         val files = HashMap<String, ByteArray>()
         var left = maxTotal
+        var entries = 0
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
+                if (++entries > MAX_ENTRIES) throw TooLargeException()
                 val name = entry.name.removePrefix("/")
                 if (name.endsWith(".xml") || name.endsWith(".rels")) {
                     files[name] = zip.readLimited(minOf(MAX_ENTRY, left)).also { left -= it.size }
