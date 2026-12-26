@@ -26,13 +26,14 @@ Forma parte de **Mis Apps**, la misma familia que [Mis Notas](https://github.com
 - **Completar tus libros de una vez** con los datos que les falten: portada, sinopsis, páginas, editorial e idioma. Nunca cambia lo que ya has escrito. [De dónde salen](docs/METADATOS.md).
 - **Importar** tus Excel, y tu biblioteca de Goodreads, BookWyrm, The StoryGraph o Calibre. [Cómo se hace](docs/IMPORTAR.md).
 - **Sincronizar** con Nextcloud, ownCloud o cualquier WebDAV. [Cómo se configura](docs/NEXTCLOUD.md).
+- **Copia automática** cada 24 horas en la carpeta del móvil que elijas (**Ajustes → Copia automática**). Se guardan las tres últimas.
 - **Llevarte tus datos** cuando quieras: CSV, ZIP completo y ficheros que se leen sin la app.
 
 Todo funciona sin conexión. Internet solo hace falta para buscar libros y para sincronizar.
 
 ## Instalarla
 
-La versión actual es la **0.0.1**, una versión preliminar: haz copias de tus datos de vez en cuando (**Ajustes → Guardar copia completa**). Todavía no está en ninguna tienda. Para compilarla son tres pasos.
+La versión actual es la **0.0.1**, una versión preliminar: activa la copia automática o haz copias de vez en cuando (**Ajustes → Guardar copia completa**). Todavía no está en ninguna tienda. Para compilarla son tres pasos.
 
 1. Instala [Android Studio](https://developer.android.com/studio), que ya trae el SDK, y un JDK 21.
 2. Descarga el código y entra en la carpeta:
@@ -69,7 +70,7 @@ La versión optimizada sale sin firmar si no has creado tu clave: copia `keystor
 
 - Los datos del servidor **no van cifrados**, para que puedas leerlos sin la app. Quien entre en tu Nextcloud los verá.
 - Goodreads no deja que otras apps consulten su catálogo. Se puede importar su fichero, pero no buscar en él.
-- No se busca en Google Books (rechaza las consultas sin clave) ni en Hardcover (exige un token personal).
+- Google Books solo aparece si compilas la app con [tu propia clave](docs/METADATOS.md#clave-de-google-books). No se busca en Hardcover (exige un token personal).
 - «Completar libros en internet» va de uno en uno y tarda unos segundos por libro. Conviene dejar la app abierta mientras tanto.
 - Los ajustes son de cada móvil: no se sincronizan. Los libros, los géneros y los objetivos anuales, sí.
 - Los datos que se completan solos pueden ser de otra edición. Si el porcentaje no te cuadra, revisa el número de páginas.

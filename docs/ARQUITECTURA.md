@@ -27,7 +27,7 @@ Todo está en `app/src/main/java/com/ferlagod/mislibros/`.
 | `data/metadata` | Un fichero por catálogo, y `MetadataService`, que los junta |
 | `data/sync` | Sincronización: `SyncRepository` (el proceso), `SyncMerger` (las reglas) y `RemoteCodec` (el JSON) |
 | `data/remote` | Conexión con el servidor: WebDAV, certificados e inicio de sesión de Nextcloud |
-| `data/export` | Listados en Markdown y CSV, copia ZIP y copia legible en el móvil |
+| `data/export` | Listados en Markdown y CSV, copia ZIP (a mano y automática) y copia legible en el móvil |
 | `data/stats` | Cálculo de las estadísticas |
 | `ui/screen` | Una pantalla por fichero |
 | `ui/components` | Piezas que se repiten: filas, estrellas, gráficas, escáner |

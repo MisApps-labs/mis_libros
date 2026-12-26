@@ -12,6 +12,12 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -45,6 +51,46 @@ class MetadataTest {
         val e = s.parseEntities("""{"entities":{"wd:Q5":{"type":"edition"}},"redirects":{"isbn:978":"wd:Q5"}}""")
         assertEquals(setOf("wd:Q5", "isbn:978"), e.keys)
     }
+
+    /** Pasaba de verdad: la búsqueda llegaba, los autores no, y se perdía todo. */
+    @Test
+    fun inventaireKeepsTheResultsIfTheAuthorsAreSlowOrFail() {
+        for (slow in listOf(true, false)) MockWebServer().use { server ->
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) = when {
+                    request.path!!.startsWith("/api/search") -> MockResponse().setBody("""{"results":[{"uri":"wd:Q1","label":"El faro","_score":10}]}""")
+                    slow -> MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
+                    else -> MockResponse().setResponseCode(500)
+                }
+            }
+            server.start()
+            val source = InventaireSource(CatalogHttp(OkHttpClient()), server.url("/").toString().trimEnd('/'), extraMs = 300)
+            assertEquals("El faro", runBlocking { source.search("faro") }.single().title)
+        }
+    }
+
+    @Test
+    fun googleBooks() {
+        val c = GoogleBooksSource(http, "clave").parseSearch("""{"items":[{"id":"abcdefgh","volumeInfo":{"title":"El faro","subtitle":"Una historia","authors":["Ana Ruiz"],"publisher":"P","publishedDate":"2003-05","pageCount":48,"language":"es",
+            "description":"Uno<br>dos","industryIdentifiers":[{"type":"OTHER","identifier":"UOM:1"},{"type":"ISBN_13","identifier":"9788484312451"}],"imageLinks":{"thumbnail":"http://books.google.com/x?id=1&edge=curl&zoom=1"}}},{"id":"sin datos"}]}""").single()
+        assertEquals("El faro: Una historia", c.title)
+        assertEquals(listOf<Any?>(2003, "9788484312451", "P", 48, "Español", "Uno\ndos"), listOf(c.editionYear, c.isbn, c.publisher, c.pages, c.language, c.synopsis))
+        assertEquals("https://books.google.com/x?id=1&zoom=1", c.coverUrls.single())
+        assertTrue(GoogleBooksSource(http, "clave").parseSearch("""{"totalItems":0}""").isEmpty())
+    }
+
+    @Test
+    fun appleBooks() {
+        val c = AppleBooksSource(http).parse("""{"results":[{"kind":"ebook","trackId":12,"trackName":"El faro","artistName":"Ana Ruiz & Luis Gil","description":"<b>Uno</b>","artworkUrl100":"https://a.example/x/100x100bb.jpg"},{"kind":"song","trackId":1,"trackName":"Otra cosa"}]}""").single()
+        assertEquals(listOf("Ana Ruiz", "Luis Gil"), c.authors)
+        assertEquals(listOf("Uno", "https://a.example/x/800x800bb.jpg", "12"), listOf(c.synopsis, c.coverUrls.single(), c.refs.single().key))
+    }
+
+    @Test
+    fun coversAreTriedOnePerSite() = assertEquals(
+        listOf("https://a/1", "https://b/1", "https://a/2"),
+        MetadataService.coverOrder(listOf("https://a/1", "https://a/2", "http://c/1", "https://b/1"))
+    )
 
     @Test
     fun bookWyrm() {

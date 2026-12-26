@@ -14,6 +14,8 @@ Mis Libros no tiene anuncios, ni estadísticas de uso, ni servidor propio. El au
 
 «Tus libros» lo incluye todo: también las citas, las etiquetas y el nombre de la persona a la que le has prestado un libro.
 
+Google Books y Apple Books son de Google y de Apple. Se apagan en Ajustes, como los demás.
+
 Como con cualquier web, el catálogo ve también tu dirección IP.
 
 ## Qué se queda en el móvil
@@ -21,6 +23,7 @@ Como con cualquier web, el catálogo ve también tu dirección IP.
 - Los libros están en el almacenamiento privado de la app.
 - La contraseña de Nextcloud se guarda cifrada con el almacén de claves de Android.
 - Los libros no se incluyen en la copia de seguridad de Google.
+- La copia automática está apagada hasta que eliges una carpeta, y la app solo puede entrar en esa. Los ZIP no van cifrados: los puede leer quien tenga acceso a la carpeta, y si otra app la sube a la nube, también saldrán del móvil.
 
 - El widget enseña en la pantalla de inicio el libro que estás leyendo. Solo si lo pones tú.
 

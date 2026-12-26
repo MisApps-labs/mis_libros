@@ -13,7 +13,7 @@
 Importa tus hojas de Excel o CSV, o tu biblioteca de Goodreads, BookWyrm, The StoryGraph o Calibre. Lo ves todo antes de guardarlo.
 
 <b>Fichas completas</b>
-Busca por título, autor o ISBN, o escanea el código de barras. Las portadas y sinopsis vienen de catálogos libres: BookWyrm, Open Library e Inventaire.
+Busca por título, autor o ISBN, o escanea el código de barras. Las portadas y sinopsis vienen de BookWyrm, Open Library, Inventaire y Apple Books, y puedes apagar los que no quieras.
 
 <b>Tus datos son tuyos</b>
 • Funciona sin conexión.

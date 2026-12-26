@@ -79,7 +79,7 @@ class MetadataService(private val http: CatalogHttp, private val sources: List<M
 
     /** Prueba las portadas por orden y devuelve la primera que se pueda usar, ya en JPEG. */
     suspend fun downloadCover(urls: List<String>): ByteArray? {
-        for (url in urls.filter { it.startsWith("https://") }.take(4)) {
+        for (url in coverOrder(urls).take(5)) {
             guarded { CoverStore.toJpeg(http.getImage(url)) }?.let { return it }
         }
         return null
@@ -106,10 +106,17 @@ class MetadataService(private val http: CatalogHttp, private val sources: List<M
             listOfNotNull(
                 BookWyrmSource(http, settings.bookWyrmHost).takeIf { settings.useBookWyrm },
                 OpenLibrarySource(http).takeIf { settings.useOpenLibrary },
-                InventaireSource(http).takeIf { settings.useInventaire }
+                InventaireSource(http).takeIf { settings.useInventaire },
+                GoogleBooksSource(http).takeIf { settings.useGoogleBooks && GoogleBooksSource.available },
+                AppleBooksSource(http).takeIf { settings.useAppleBooks }
             ),
             timeoutMs
         )
+
+        /** Primero una de cada web: si una está caída, no se gastan en ella todos los intentos. */
+        internal fun coverOrder(urls: List<String>): List<String> = urls.filter { it.startsWith("https://") }
+            .groupBy { it.removePrefix("https://").substringBefore('/') }.values
+            .flatMap { it.withIndex() }.sortedBy { it.index }.map { it.value }
 
         /** Junta los repetidos y pone primero lo que mejor encaja con lo que se ha escrito. */
         internal fun combine(found: Map<SourceId, List<BookCandidate>>, query: String): List<BookCandidate> {

@@ -56,12 +56,16 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ferlagod.mislibros.BuildConfig
 import com.ferlagod.mislibros.R
+import com.ferlagod.mislibros.data.export.AutoBackup
 import com.ferlagod.mislibros.data.local.entity.GenreEntity
+import com.ferlagod.mislibros.data.local.pref.AppSettingsState
 import com.ferlagod.mislibros.data.local.pref.ThemeMode
 import com.ferlagod.mislibros.data.metadata.BulkEnricher
+import com.ferlagod.mislibros.data.metadata.GoogleBooksSource
 import com.ferlagod.mislibros.data.sync.SyncState
 import com.ferlagod.mislibros.ui.components.AppTopBar
 import com.ferlagod.mislibros.ui.components.BackButton
@@ -94,6 +98,7 @@ fun SettingsScreen(viewModel: LibraryViewModel, account: AccountViewModel, onAcc
     val zip = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { it?.let(viewModel::exportZip) }
     val csv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { it?.let(viewModel::exportCsv) }
     val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(viewModel::restoreZip) }
+    val folder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { it?.let(viewModel::setBackupFolder) }
 
     Scaffold(topBar = { AppTopBar(title = { Text(stringResource(R.string.ajustes)) }) }, contentWindowInsets = WindowInsets(0)) { padding ->
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp)) {
@@ -111,6 +116,8 @@ fun SettingsScreen(viewModel: LibraryViewModel, account: AccountViewModel, onAcc
                 SettingRow(stringResource(R.string.importar_excel_o_csv), null, onImport)
                 SettingRow(stringResource(R.string.exportar_lista_csv), stringResource(R.string.se_abre_con_excel_o), { csv.launch("Libros leídos $date.csv") })
                 SettingRow(stringResource(R.string.guardar_copia_completa_zip), stringResource(R.string.libros_notas_y_portadas), { zip.launch("mislibros-$date.zip") })
+                SwitchRow(stringResource(R.string.copia_automatica), stringResource(R.string.cada_24_horas_se_guardan, AutoBackup.MAX_COPIES), settings.backupFolder != null, { on -> if (on) folder.launch(null) else viewModel.stopAutoBackup() })
+                if (settings.backupFolder != null) SettingRow(stringResource(R.string.carpeta_de_las_copias), backupText(settings), { folder.launch(settings.backupFolder?.toUri()) })
                 SettingRow(stringResource(R.string.restaurar_una_copia), stringResource(R.string.anade_lo_que_falte_sin), { restore.launch(arrayOf("application/zip", "application/octet-stream")) })
                 if (viewModel.hasSafetyCopy()) SettingRow(stringResource(R.string.restaurar_la_copia_previa_a), stringResource(R.string.la_que_se_guardo_sola), { askRestore = true })
                 SettingRow(stringResource(R.string.generos), null, onGenres)
@@ -134,6 +141,8 @@ fun SettingsScreen(viewModel: LibraryViewModel, account: AccountViewModel, onAcc
                 SwitchRow("BookWyrm", settings.bookWyrmHost, settings.useBookWyrm, store::setBookWyrm) { editHost = true }
                 SwitchRow("Open Library", "openlibrary.org", settings.useOpenLibrary, store::setOpenLibrary)
                 SwitchRow("Inventaire", "inventaire.io", settings.useInventaire, store::setInventaire)
+                if (GoogleBooksSource.available) SwitchRow("Google Books", "books.google.com", settings.useGoogleBooks, store::setGoogleBooks)
+                SwitchRow("Apple Books", "books.apple.com", settings.useAppleBooks, store::setAppleBooks)
             }
             SectionTitle(stringResource(R.string.aspecto))
             SectionCard {
@@ -166,6 +175,13 @@ internal fun syncText(state: SyncState, lastSync: Long?): String = when (state) 
     ).joinToString("\n")
     SyncState.Idle -> if (lastSync == null) stringResource(R.string.aun_no_se_ha_sincronizado) else stringResource(R.string.ultima_vez, formatTime(lastSync))
 }
+
+@Composable
+private fun backupText(settings: AppSettingsState): String = listOfNotNull(
+    settings.backupFolderName.ifBlank { null },
+    settings.lastBackup?.let { stringResource(R.string.ultima_copia, formatTime(it)) },
+    if (settings.backupFailed) stringResource(R.string.la_ultima_copia_ha_fallado) else if (settings.lastBackup == null) stringResource(R.string.aun_no_hay_ninguna_copia) else null
+).joinToString("\n")
 
 private fun formatTime(t: Long): String = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(t))
 

@@ -178,6 +178,12 @@
     <string name="se_abre_con_excel_o">Se abre con Excel o LibreOffice</string>
     <string name="guardar_copia_completa_zip">Guardar copia completa (ZIP)</string>
     <string name="libros_notas_y_portadas">Libros, notas y portadas</string>
+    <string name="copia_automatica">Copia automática</string>
+    <string name="cada_24_horas_se_guardan">Cada 24 horas, en la carpeta que elijas. Se guardan las %1$d últimas.</string>
+    <string name="carpeta_de_las_copias">Carpeta de las copias</string>
+    <string name="ultima_copia">Última copia: %1$s</string>
+    <string name="aun_no_hay_ninguna_copia">Aún no se ha hecho ninguna</string>
+    <string name="la_ultima_copia_ha_fallado">No se pudo hacer la última copia. Toca para elegir la carpeta otra vez.</string>
     <string name="restaurar_una_copia">Restaurar una copia</string>
     <string name="anade_lo_que_falte_sin">Añade lo que falte, sin borrar nada</string>
     <string name="restaurar_la_copia_previa_a">Restaurar la copia previa a conectar</string>

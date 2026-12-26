@@ -5,13 +5,17 @@
 package com.ferlagod.mislibros.ui.viewmodel
 
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import androidx.compose.runtime.key
+import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ferlagod.mislibros.R
 import com.ferlagod.mislibros.data.cover.CoverStore
+import com.ferlagod.mislibros.data.export.AutoBackup
+import com.ferlagod.mislibros.data.export.AutoBackupWorker
 import com.ferlagod.mislibros.data.export.BackupManager
 import com.ferlagod.mislibros.data.export.LocalMirror
 import com.ferlagod.mislibros.data.library.BookFilter
@@ -26,6 +30,7 @@ import com.ferlagod.mislibros.data.local.model.Quote
 import com.ferlagod.mislibros.data.local.model.Tags
 import com.ferlagod.mislibros.data.local.pref.AppSettings
 import com.ferlagod.mislibros.data.metadata.BulkEnricher
+import com.ferlagod.mislibros.data.metadata.GoogleBooksSource
 import com.ferlagod.mislibros.data.metadata.MetadataService
 import com.ferlagod.mislibros.data.stats.ReadingStats
 import com.ferlagod.mislibros.data.sync.SyncRepository
@@ -209,7 +214,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun hasAccount() = hasServer()
 
     fun sourceNames(): String = settings.value.let { s ->
-        listOfNotNull("BookWyrm (${s.bookWyrmHost})".takeIf { s.useBookWyrm }, "Open Library".takeIf { s.useOpenLibrary }, "Inventaire".takeIf { s.useInventaire }).joinToString(", ")
+        listOfNotNull("BookWyrm (${s.bookWyrmHost})".takeIf { s.useBookWyrm }, "Open Library".takeIf { s.useOpenLibrary }, "Inventaire".takeIf { s.useInventaire }, "Google Books".takeIf { s.useGoogleBooks && GoogleBooksSource.available }, "Apple Books".takeIf { s.useAppleBooks }).joinToString(", ")
     }
 
     private fun hasServer() = syncRepository.authPreferences.hasCredentials()
@@ -257,6 +262,32 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun restoreZip(uri: Uri) = restoring { backup.importZip(uri) }
     fun restoreSafetyCopy() = restoring { backup.restoreSafetyCopy(overwriteNewer = true) }
     fun hasSafetyCopy() = backup.safetyCopy() != null
+
+    /** Activa las copias automáticas en esa carpeta, o las cambia de sitio. */
+    fun setBackupFolder(uri: Uri) = file(null) {
+        val old = settings.value.backupFolder
+        // Sin esto, el permiso para la carpeta se pierde al reiniciar el móvil.
+        getApplication<Application>().contentResolver.takePersistableUriPermission(uri, FOLDER_ACCESS)
+        settingsStore.setBackupFolder(uri.toString(), AutoBackup(getApplication()).folderName(uri))
+        if (old != null && old != uri.toString()) releaseFolder(old)
+        AutoBackupWorker.start(getApplication())
+    }
+
+    /** Las copias que ya están hechas se quedan en su carpeta. */
+    fun stopAutoBackup() {
+        AutoBackupWorker.stop(getApplication())
+        val old = settings.value.backupFolder ?: return
+        settingsStore.setBackupFolder(null)
+        releaseFolder(old)
+    }
+
+    private fun releaseFolder(folder: String) {
+        try {
+            getApplication<Application>().contentResolver.releasePersistableUriPermission(folder.toUri(), FOLDER_ACCESS)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "El permiso de la carpeta ya no existía", e)
+        }
+    }
 
     private fun restoring(block: suspend () -> Int) = file(null) {
         val n = block()
@@ -331,5 +362,6 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     private companion object {
         const val TAG = "LibraryViewModel"
+        const val FOLDER_ACCESS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
     }
 }

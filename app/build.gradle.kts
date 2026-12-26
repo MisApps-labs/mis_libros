@@ -21,6 +21,12 @@ fun signingValue(key: String, env: String): String? =
 
 val releaseStoreFile = signingValue("storeFile", "MISLIBROS_KEYSTORE_FILE")
 
+// Clave de Google Books: de local.properties (no versionado) o del entorno. Sin ella, ese catálogo no sale.
+val googleBooksKey: String = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}.getProperty("googleBooksKey") ?: System.getenv("MISLIBROS_GOOGLE_BOOKS_KEY").orEmpty()
+
 android {
     namespace = "com.ferlagod.mislibros"
     compileSdk {
@@ -33,6 +39,8 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.0.1"
+
+        buildConfigField("String", "GOOGLE_BOOKS_KEY", "\"${googleBooksKey.trim()}\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

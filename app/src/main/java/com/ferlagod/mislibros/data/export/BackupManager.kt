@@ -41,6 +41,8 @@ class BackupManager(private val context: Context) {
         out.use { writeZip(it) }
     }
 
+    suspend fun writeCopy(file: File) = withContext(Dispatchers.IO) { file.outputStream().use { writeZip(it) } }
+
     suspend fun exportCsv(uri: Uri) = withContext(Dispatchers.IO) {
         val text = BookLists.csv(database.bookDao().getAll())
         val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("No se pudo abrir el fichero")

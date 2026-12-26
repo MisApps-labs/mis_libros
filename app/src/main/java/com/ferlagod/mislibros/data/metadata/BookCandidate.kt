@@ -9,7 +9,7 @@ import com.ferlagod.mislibros.data.local.model.Author
 import com.ferlagod.mislibros.util.BookMatcher
 
 /** Catálogos en los que se busca. El orden es el de preferencia al mezclar datos. */
-enum class SourceId(val label: String) { BOOKWYRM("BookWyrm"), OPEN_LIBRARY("Open Library"), INVENTAIRE("Inventaire") }
+enum class SourceId(val label: String) { BOOKWYRM("BookWyrm"), OPEN_LIBRARY("Open Library"), INVENTAIRE("Inventaire"), GOOGLE_BOOKS("Google Books"), APPLE_BOOKS("Apple Books") }
 
 /** Dónde está un resultado, para poder pedir después su ficha completa. */
 data class SourceRef(val source: SourceId, val key: String)

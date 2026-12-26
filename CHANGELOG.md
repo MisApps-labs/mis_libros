@@ -1,5 +1,11 @@
 # Cambios
 
+## Sin publicar
+
+- Copia automática cada 24 horas en la carpeta que elijas. Se guardan las tres últimas.
+- Dos catálogos más para portadas y sinopsis: Google Books y Apple Books.
+- Inventaire ya no da error cuando tarda en decir los autores: se enseña lo que haya encontrado.
+
 ## 0.0.1 (versión preliminar)
 
 Primera versión.
