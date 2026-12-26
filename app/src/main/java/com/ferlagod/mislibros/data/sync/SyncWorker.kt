@@ -14,7 +14,6 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.ferlagod.mislibros.data.remote.webdav.WebDavAuthException
-import com.ferlagod.mislibros.ui.widget.ReadingWidget
 import java.util.concurrent.TimeUnit
 
 /**
@@ -25,7 +24,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
     override suspend fun doWork(): Result {
         val result = SyncRepository.getInstance(applicationContext).synchronize()
-        val error = result.exceptionOrNull() ?: return Result.success().also { ReadingWidget.refresh(applicationContext) }
+        val error = result.exceptionOrNull() ?: return Result.success()
         // Errores que no se arreglan reintentando: usuario o contraseña. La próxima
         // ejecución periódica (o abrir la app) lo vuelve a intentar.
         return if (error is WebDavAuthException) {

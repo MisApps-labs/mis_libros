@@ -168,6 +168,16 @@ class BookImporterTest {
     }
 
     @Test
+    fun ratingsWithADecimalComma() {
+        val goodreads = csv("Title;Author;My Rating;Exclusive Shelf\nEl faro;Ana Ruiz;0,0;read\nOtro;Eva Paz;4,5;read")
+        assertEquals("0,0 es sin puntuar", listOf(null, 4.5), goodreads.map { it.first.rating })
+        assertTrue(goodreads[0].let { ImportWarning.BAD_RATING !in it.second && it.first.notes.isEmpty() })
+        val calibre = csv("title;authors;rating;series_index\nEl faro;Ana Ruiz;9,0;1\nOtro;Eva Paz;7,0;1\nNada;Eva Paz;0,0;1")
+        assertEquals("de 0 a 10", listOf(4.5, 3.5, null), calibre.map { it.first.rating })
+        assertTrue(calibre[2].first.isWishlist)
+    }
+
+    @Test
     fun readsCalibre() {
         val rows = csv(
             "author_sort,authors,comments,formats,id,isbn,languages,pubdate,publisher,rating,series,series_index,tags,title,title_sort\n" +
@@ -297,5 +307,13 @@ class BookImporterTest {
         assertEquals(listOf("Ana Ruiz", "Luis Gil"), b.authors.map { it.name })
         assertTrue(rows[1].book.isReading && rows[2].book.isWishlist)
         assertTrue("tiene fecha de fin: está leído", rows[3].book.isRead && rows[3].warnings.isEmpty())
+    }
+
+    @Test
+    fun aSpreadsheetWithTooManyEntriesIsRejected() {
+        val bytes = java.io.ByteArrayOutputStream().also { out ->
+            java.util.zip.ZipOutputStream(out).use { zip -> repeat(5_001) { zip.putNextEntry(java.util.zip.ZipEntry("nada/$it")); zip.closeEntry() } }
+        }.toByteArray()
+        org.junit.Assert.assertThrows(com.ferlagod.mislibros.util.TooLargeException::class.java) { SpreadsheetReader.readXlsx(bytes) }
     }
 }

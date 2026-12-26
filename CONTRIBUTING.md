@@ -19,7 +19,7 @@
 - Los textos que ve la gente van en `strings.xml`.
 - Los cambios en `data/sync` o `data/importer` llevan pruebas.
 - Si cambias una tabla, sube la versión y añade una migración. Nunca `fallbackToDestructiveMigration`: borraría los libros de quien actualice.
-- Nada de servicios de Google, rastreadores ni librerías que no sean libres.
+- Nada de servicios de Google (salvo el catálogo de Google Books, que es opcional y se puede apagar), rastreadores ni librerías que no sean libres.
 - No subas tus Excel ni otros datos personales. Las pruebas usan libros inventados.
 
 Al contribuir aceptas publicar tu código con la licencia GPL v3 o posterior.

@@ -12,6 +12,7 @@ import com.ferlagod.mislibros.data.cover.CoverStore
 import com.ferlagod.mislibros.data.local.AppDatabase
 import com.ferlagod.mislibros.data.local.entity.BookEntity
 import com.ferlagod.mislibros.data.sync.RemoteCodec
+import com.ferlagod.mislibros.util.TooLargeException
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -87,6 +88,13 @@ class BackupManagerTest {
         assertThrows(Exception::class.java) { restore("portadas/c1.jpg" to jpeg(), "libros.json" to "{roto".toByteArray()) }
         assertThrows(Exception::class.java) { restore("portadas/c1.jpg" to jpeg(), "libros.json" to json(book, book.copy(id = "../foo"))) }
         assertFalse(covers.exists("c1"))
+        assertNull(get("b1"))
+    }
+
+    @Test
+    fun aZipWithTooManyEntriesIsRejected() {
+        val empty = Array(25_000) { "nada/$it" to ByteArray(0) }
+        assertThrows(TooLargeException::class.java) { restore(*empty, "libros.json" to json(book)) }
         assertNull(get("b1"))
     }
 

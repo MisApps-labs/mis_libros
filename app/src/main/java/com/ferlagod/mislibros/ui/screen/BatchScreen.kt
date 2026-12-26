@@ -77,7 +77,7 @@ fun BatchScreen(viewModel: BatchViewModel, library: LibraryViewModel, onBack: ()
     val resources = LocalResources.current
     BackHandler { leave() }
 
-    fun save(read: Boolean) = viewModel.saveAll(read, library::save) { n ->
+    fun save(read: Boolean) = viewModel.saveAll(read, library::saveAll) { n ->
         library.say(resources.getQuantityString(R.plurals.libros_anadidos, n, n))
         // Los que no estaban marcados siguen en la cola, por si querías hacer otra cosa con ellos.
         if (viewModel.items.value.isEmpty()) onDone()
@@ -109,7 +109,7 @@ fun BatchScreen(viewModel: BatchViewModel, library: LibraryViewModel, onBack: ()
             if (items.isNotEmpty() && saving == null) item { TextButton({ scanning = true }) { Icon(Icons.Rounded.QrCodeScanner, null, Modifier.size(18.dp)); Text(stringResource(R.string.escanear_mas), Modifier.padding(start = 8.dp)) } }
         }
     }
-    if (scanning) BarcodeScannerDialog({ scanning = false }, continuous = true, count = items.size, onBarcodeDetected = viewModel::add)
+    if (scanning) BarcodeScannerDialog({ scanning = false }, continuous = true, count = items.size, alreadyScanned = items.map { it.isbn }.toSet(), onBarcodeDetected = viewModel::add)
     if (askLeave) ConfirmDialog(stringResource(R.string.salir_sin_anadirlos), stringResource(R.string.se_perderan_los_codigos_que), stringResource(R.string.salir), { viewModel.clear(); onBack() }) { askLeave = false }
 }
 
@@ -119,19 +119,23 @@ private fun BatchRow(item: BatchItem, enabled: Boolean, viewModel: BatchViewMode
     Row(Modifier.fillMaxWidth().toggleable(item.chosen, enabled = enabled && !searching, role = Role.Checkbox) { viewModel.toggle(item.isbn) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (searching) CircularProgressIndicator(Modifier.padding(14.dp).size(24.dp), strokeWidth = 2.dp) else Checkbox(item.chosen, null, Modifier.padding(14.dp))
         val c = item.candidate
+        val owned = item.owned
+        val authors = c?.authors ?: owned?.authors.orEmpty().map { it.name }
         if (c != null) BookCover(c.coverUrls.firstOrNull(), c.title, Modifier.padding(end = 12.dp).size(40.dp, 60.dp))
+        else if (owned != null) BookCover(owned, Modifier.padding(end = 12.dp).size(40.dp, 60.dp))
         Column(Modifier.weight(1f)) {
-            Text(c?.title ?: item.isbn, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (c != null && c.authors.isNotEmpty()) Text(c.authors.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(c?.title ?: owned?.title ?: item.isbn, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (authors.isNotEmpty()) Text(authors.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val note = when (item.status) {
                 BatchItem.Status.OWNED -> stringResource(R.string.ya_lo_tienes)
                 BatchItem.Status.NOT_FOUND -> stringResource(R.string.no_esta_en_los_catalogos)
                 BatchItem.Status.OFFLINE -> stringResource(R.string.los_catalogos_no_responden)
+                BatchItem.Status.NO_CATALOGS -> stringResource(R.string.no_hay_catalogos_activados)
                 else -> ""
             }
             if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         }
-        if (item.status == BatchItem.Status.OFFLINE) IconButton({ viewModel.retry(item.isbn) }, enabled = enabled) { Icon(Icons.Rounded.Restore, stringResource(R.string.reintentar)) }
+        if (item.status == BatchItem.Status.OFFLINE || item.status == BatchItem.Status.NO_CATALOGS) IconButton({ viewModel.retry(item.isbn) }, enabled = enabled) { Icon(Icons.Rounded.Restore, stringResource(R.string.reintentar)) }
         IconButton({ viewModel.remove(item.isbn) }, enabled = enabled) { Icon(Icons.Rounded.Close, stringResource(R.string.quitar_de_la_cola), Modifier.size(18.dp)) }
     }
 }

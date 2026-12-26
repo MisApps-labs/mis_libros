@@ -7,7 +7,10 @@
 package com.ferlagod.mislibros.data.metadata
 
 import com.ferlagod.mislibros.util.IsbnUtils
+import java.io.IOException
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.json.JSONException
 import org.json.JSONObject
 
 /**
@@ -16,20 +19,40 @@ import org.json.JSONObject
  * Allí cada cosa es una ficha con un código («wd:Q457608») y sus propiedades también lo son
  * («wdt:P50» = autor). Por eso hacen falta varias peticiones para saber cómo se llama el autor.
  */
-class InventaireSource(private val http: CatalogHttp) : MetadataSource {
+class InventaireSource(
+    private val http: CatalogHttp,
+    private val base: String = BASE,
+    private val extraMs: Long = EXTRA_MS
+) : MetadataSource {
 
     override val id = SourceId.INVENTAIRE
 
     override suspend fun search(query: String): List<BookCandidate> {
-        val url = "$BASE/api/search".toHttpUrl().newBuilder()
-            .addQueryParameter("types", "works").addQueryParameter("search", query)
+        val url = "$base/api/search".toHttpUrl().newBuilder()
+            .addQueryParameter("types", "work").addQueryParameter("search", query)
             .addQueryParameter("lang", "es").addQueryParameter("limit", "10").build()
         val found = parseSearch(http.getText(url.toString()))
         if (found.isEmpty()) return found
         // La búsqueda no dice el autor. Se pide el de todos los resultados de una vez.
-        val works = entities(found.map { it.refs[0].key })
-        val names = labels(works.values.flatMap { it.claims(AUTHOR) })
-        return found.map { c -> works[c.refs[0].key]?.let { work -> c.copy(authors = work.claims(AUTHOR).mapNotNull { names[it] }, originalYear = work.year()) } ?: c }
+        var works = emptyMap<String, JSONObject>()
+        var names = emptyMap<String, String>()
+        extra {
+            works = entities(found.map { it.refs[0].key })
+            names = labels(works.values.flatMap { it.claims(AUTHOR) })
+        }
+        return found.map { c -> works[c.refs[0].key]?.let { work -> c.copy(authors = work.authors(names), originalYear = work.year()) } ?: c }
+    }
+
+    /**
+     * Datos que completan lo que ya se tiene. La primera vez que alguien pide una ficha, Inventaire
+     * la trae de Wikidata y puede tardar más de 20 segundos: sin este límite se perdía todo.
+     */
+    private suspend fun <T> extra(block: suspend () -> T): T? = try {
+        withTimeoutOrNull(extraMs) { block() }
+    } catch (_: IOException) {
+        null
+    } catch (_: JSONException) {
+        null
     }
 
     override suspend fun byIsbn(isbn: String): List<BookCandidate> = listOfNotNull(details("isbn:$isbn"))
@@ -38,15 +61,15 @@ class InventaireSource(private val http: CatalogHttp) : MetadataSource {
         if (!SAFE_URI.matches(key)) return null
         val entity = entities(listOf(key)).values.firstOrNull() ?: return null
         val isEdition = entity.text("type") == "edition"
-        val work = if (isEdition) entity.claims(WORK).firstOrNull()?.let { entities(listOf(it)).values.firstOrNull() } else entity
+        val work = if (isEdition) entity.claims(WORK).firstOrNull()?.let { extra { entities(listOf(it)).values.firstOrNull() } } else entity
         val authors = work?.claims(AUTHOR).orEmpty()
         val series = work?.claims(SERIES)?.firstOrNull()
         val publisher = if (isEdition) entity.claims(PUBLISHER).firstOrNull() else null
-        val names = labels(authors + listOfNotNull(series, publisher))
+        val names = extra { labels(authors + listOfNotNull(series, publisher)) }.orEmpty()
         return BookCandidate(
             refs = listOf(SourceRef(id, key)),
             title = entity.claims(TITLE).firstOrNull()?.takeIf { isEdition } ?: entity.label() ?: return null,
-            authors = authors.mapNotNull { names[it] },
+            authors = work?.authors(names).orEmpty().ifEmpty { entity.authors(names) },
             editionYear = if (isEdition) entity.year() else null,
             originalYear = work?.year(),
             isbn = if (isEdition) IsbnUtils.normalize(entity.claims(ISBN13).firstOrNull().orEmpty()) else "",
@@ -63,7 +86,7 @@ class InventaireSource(private val http: CatalogHttp) : MetadataSource {
     private suspend fun entities(uris: List<String>): Map<String, JSONObject> {
         val safe = uris.filter { SAFE_URI.matches(it) }.distinct()
         if (safe.isEmpty()) return emptyMap()
-        val url = "$BASE/api/entities/by-uris".toHttpUrl().newBuilder()
+        val url = "$base/api/entities/by-uris".toHttpUrl().newBuilder()
             .addQueryParameter("uris", safe.joinToString("|"))
             .addQueryParameter("attributes", "info|labels|claims|image").build()
         return parseEntities(http.getText(url.toString()))
@@ -101,11 +124,14 @@ class InventaireSource(private val http: CatalogHttp) : MetadataSource {
 
     private fun JSONObject.claims(property: String): List<String> = optJSONObject("claims")?.optJSONArray(property).strings()
 
+    /** Algunas fichas llevan el nombre del autor escrito, en vez de un código. */
+    private fun JSONObject.authors(names: Map<String, String>): List<String> = claims(AUTHOR).mapNotNull { names[it] }.ifEmpty { claims(AUTHOR_NAME) }
+
     private fun JSONObject.year(): Int? = claims(DATE).firstNotNullOfOrNull { MetadataText.year(it) }
 
     private fun JSONObject.label(): String? {
         val labels = optJSONObject("labels") ?: return null
-        return (listOf("es", "en", "fromclaims").asSequence() + labels.keys().asSequence()).map { labels.text(it) }.firstOrNull { it.isNotEmpty() }
+        return (listOf("es", "en", "mul", "fromclaims").asSequence() + labels.keys().asSequence()).map { labels.text(it) }.firstOrNull { it.isNotEmpty() }
     }
 
     private fun JSONObject.image(): String? = absolute(optJSONObject("image")?.text("url") ?: text("image"))
@@ -119,8 +145,10 @@ class InventaireSource(private val http: CatalogHttp) : MetadataSource {
 
     private companion object {
         const val BASE = "https://inventaire.io"
+        const val EXTRA_MS = 3_500L
         const val MIN_CONFIDENCE = 0.1
         const val AUTHOR = "wdt:P50"
+        const val AUTHOR_NAME = "wdt:P2093"
         const val SERIES = "wdt:P179"
         const val ORDINAL = "wdt:P1545"
         const val DATE = "wdt:P577"

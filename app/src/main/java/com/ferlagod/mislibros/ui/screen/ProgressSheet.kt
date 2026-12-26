@@ -99,7 +99,7 @@ fun ProgressSheet(book: BookEntity, onDismiss: () -> Unit, onSave: (BookEntity) 
             TextButton({ quoting = true }, Modifier.align(Alignment.CenterHorizontally)) { Icon(Icons.Rounded.FormatQuote, null, Modifier.size(18.dp)); Text(stringResource(R.string.guardar_una_cita_o_un), Modifier.padding(start = 6.dp)) }
         }
     }
-    if (quoting) QuoteDialog(ReadingProgress.page(progress, pages), { quoting = false }) { quoting = false; onQuote(it) }
+    if (quoting) QuoteDialog(ReadingProgress.page(progress, pages), onDismiss = { quoting = false }) { quoting = false; onQuote(it) }
 }
 
 /** Casilla de números. Al tocarla se selecciona todo: lo normal es escribir uno nuevo encima. */

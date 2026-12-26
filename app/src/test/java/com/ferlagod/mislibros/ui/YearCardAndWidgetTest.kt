@@ -70,4 +70,18 @@ class YearCardAndWidgetTest {
         assertEquals("No estás leyendo ningún libro", empty.findViewById<TextView>(R.id.widget_title).text)
         assertEquals(View.GONE, empty.findViewById<View>(R.id.widget_bar).visibility)
     }
+
+    @Test
+    fun theWidgetPreviewShowsAnExample() {
+        val preview = android.view.LayoutInflater.from(context).inflate(R.layout.widget_reading_preview, FrameLayout(context), false)
+        val texts = ArrayList<View>().also { preview.findViewsWithText(it, "65 %", View.FIND_VIEWS_WITH_TEXT) }
+        assertEquals(1, texts.size)
+    }
+
+    @Test
+    fun aMissingCoverFileDoesNotBreakTheYearCard() {
+        val book = BookEntity(id = "1", title = "Sin fichero", readYear = 2025, rating = 5.0, coverId = "no-existe")
+        val without = YearCard.draw(context, 2025, listOf(book.copy(coverId = null)), covers)
+        assertTrue("sin portadas no sale el título de favoritos", without.sameAs(YearCard.draw(context, 2025, listOf(book), covers)))
+    }
 }

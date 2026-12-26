@@ -35,18 +35,25 @@ class CatalogHttp(
         .build()
 ) {
 
+    /**
+     * Para peticiones con cabeceras propias, que pueden llevar una clave. OkHttp las repetiría al
+     * seguir una redirección, aunque fuera a otra web: aquí no se sigue ninguna.
+     */
+    private val direct by lazy { client.newBuilder().followRedirects(false).build() }
+
     class HttpException(val code: Int) : IOException("HTTP $code")
 
-    suspend fun getText(url: String): String = get(url, "application/json", MAX_JSON).toString(Charsets.UTF_8)
+    suspend fun getText(url: String, headers: Map<String, String> = emptyMap()): String = get(url, "application/json", MAX_JSON, headers).toString(Charsets.UTF_8)
 
     suspend fun getImage(url: String): ByteArray = get(url, "image/jpeg,image/png,image/webp,image/*;q=0.8", MAX_IMAGE)
 
-    private suspend fun get(url: String, accept: String, max: Int): ByteArray {
+    private suspend fun get(url: String, accept: String, max: Int, headers: Map<String, String> = emptyMap()): ByteArray {
         val request = Request.Builder().url(url)
             .header("User-Agent", HttpClientProvider.USER_AGENT)
             .header("Accept", accept)
+            .apply { headers.forEach { (name, value) -> header(name, value) } }
             .build()
-        val response = client.newCall(request).await()
+        val response = (if (headers.isEmpty()) client else direct).newCall(request).await()
         return withContext(Dispatchers.IO) {
             response.use { r ->
                 if (!r.isSuccessful) throw HttpException(r.code)

@@ -5,13 +5,17 @@
 package com.ferlagod.mislibros.ui.viewmodel
 
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import androidx.compose.runtime.key
+import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ferlagod.mislibros.R
 import com.ferlagod.mislibros.data.cover.CoverStore
+import com.ferlagod.mislibros.data.export.AutoBackup
+import com.ferlagod.mislibros.data.export.AutoBackupWorker
 import com.ferlagod.mislibros.data.export.BackupManager
 import com.ferlagod.mislibros.data.export.LocalMirror
 import com.ferlagod.mislibros.data.library.BookFilter
@@ -24,12 +28,13 @@ import com.ferlagod.mislibros.data.local.entity.BookEntity
 import com.ferlagod.mislibros.data.local.entity.GenreEntity
 import com.ferlagod.mislibros.data.local.model.Quote
 import com.ferlagod.mislibros.data.local.model.Tags
+import com.ferlagod.mislibros.data.local.model.with
 import com.ferlagod.mislibros.data.local.pref.AppSettings
 import com.ferlagod.mislibros.data.metadata.BulkEnricher
+import com.ferlagod.mislibros.data.metadata.GoogleBooksSource
 import com.ferlagod.mislibros.data.metadata.MetadataService
 import com.ferlagod.mislibros.data.stats.ReadingStats
 import com.ferlagod.mislibros.data.sync.SyncRepository
-import com.ferlagod.mislibros.data.sync.SyncState
 import com.ferlagod.mislibros.data.sync.SyncWorker
 import com.ferlagod.mislibros.ui.widget.ReadingWidget
 import com.ferlagod.mislibros.util.readLimited
@@ -43,7 +48,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -124,8 +128,6 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             repository.importOldGoal(java.time.LocalDate.now().year, settingsStore.takeOldGoal())
             if (!syncRepository.authPreferences.hasCredentials()) repository.cleanLocalCovers()
         }
-        // Un avance apuntado en otro dispositivo también tiene que verse en el widget.
-        viewModelScope.launch { syncState.filterIsInstance<SyncState.Success>().collect { ReadingWidget.refresh(getApplication()) } }
     }
 
     fun updateFilter(change: (BookFilter) -> BookFilter) = _filter.update(change)
@@ -139,6 +141,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         repository.save(book)
         message?.let { _events.send(UiEvent.Message(it)) }
     }
+
+    /** Varios libros nuevos de una vez: una sola escritura, un refresco del widget y una sincronización. */
+    fun saveAll(books: List<BookEntity>): Job = edit { repository.saveAll(books) }
 
     /** También retoma uno abandonado, por donde se quedó. */
     fun startReading(book: BookEntity) = save(book.copy(isRead = false, isAbandoned = false, progress = book.progress ?: 0.0), string(R.string.n_1_s_esta_en_leyendo, book.title))
@@ -156,7 +161,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     fun restore(ids: List<String>) = edit { repository.setTrashed(ids, false) }
 
-    fun addQuote(bookId: String, quote: Quote) = updateBooks(listOf(bookId)) { it.copy(quotes = it.quotes + quote) }
+    /** Añade una cita o, si ya estaba, guarda sus cambios. */
+    fun saveQuote(bookId: String, quote: Quote) = updateBooks(listOf(bookId)) { it.copy(quotes = it.quotes.with(quote)) }
     fun removeQuote(bookId: String, quoteId: String) = updateBooks(listOf(bookId)) { b -> b.copy(quotes = b.quotes.filter { it.id != quoteId }) }
 
     fun mergeDuplicates(group: List<BookEntity>) = edit {
@@ -209,17 +215,15 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun hasAccount() = hasServer()
 
     fun sourceNames(): String = settings.value.let { s ->
-        listOfNotNull("BookWyrm (${s.bookWyrmHost})".takeIf { s.useBookWyrm }, "Open Library".takeIf { s.useOpenLibrary }, "Inventaire".takeIf { s.useInventaire }).joinToString(", ")
+        listOfNotNull("BookWyrm (${s.bookWyrmHost})".takeIf { s.useBookWyrm }, "Open Library".takeIf { s.useOpenLibrary }, "Inventaire".takeIf { s.useInventaire }, "Google Books".takeIf { s.useGoogleBooks && GoogleBooksSource.available }, "Apple Books".takeIf { s.useAppleBooks }).joinToString(", ")
     }
 
     private fun hasServer() = syncRepository.authPreferences.hasCredentials()
 
-    private fun edit(block: suspend () -> Unit) {
-        viewModelScope.launch {
-            block()
-            ReadingWidget.refresh(getApplication())
-            changed()
-        }
+    private fun edit(block: suspend () -> Unit): Job = viewModelScope.launch {
+        block()
+        ReadingWidget.refresh(getApplication())
+        changed()
     }
 
     private var pendingSync: Job? = null
@@ -257,6 +261,56 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun restoreZip(uri: Uri) = restoring { backup.importZip(uri) }
     fun restoreSafetyCopy() = restoring { backup.restoreSafetyCopy(overwriteNewer = true) }
     fun hasSafetyCopy() = backup.safetyCopy() != null
+
+    /** Activa las copias automáticas en esa carpeta, o las cambia de sitio. */
+    fun setBackupFolder(uri: Uri) = file(null) {
+        val old = settings.value.backupFolder
+        // Sin esto, el permiso para la carpeta se pierde al reiniciar el móvil.
+        getApplication<Application>().contentResolver.takePersistableUriPermission(uri, FOLDER_ACCESS)
+        settingsStore.setBackupFolder(uri.toString(), AutoBackup(getApplication()).folderName(uri))
+        if (old != null && old != uri.toString()) releaseFolder(old)
+        AutoBackupWorker.start(getApplication())
+    }
+
+    private val _backingUp = MutableStateFlow(false)
+    val backingUp = _backingUp.asStateFlow()
+
+    /** Hace ya la copia automática, sin esperar a que toque. La siguiente sigue a su hora. */
+    fun backupNow() {
+        val folder = settings.value.backupFolder ?: return
+        if (_backingUp.value) return
+        _backingUp.value = true
+        file(null) {
+            try {
+                val saved = AutoBackup(getApplication()).run(folder.toUri())
+                if (saved) settingsStore.backupDone(folder, System.currentTimeMillis())
+                say(string(if (saved) R.string.copia_guardada else R.string.no_hay_libros_que_copiar))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                settingsStore.backupFailed(folder)
+                throw e
+            } finally {
+                _backingUp.value = false
+            }
+        }
+    }
+
+    /** Las copias que ya están hechas se quedan en su carpeta. */
+    fun stopAutoBackup() {
+        AutoBackupWorker.stop(getApplication())
+        val old = settings.value.backupFolder ?: return
+        settingsStore.setBackupFolder(null)
+        releaseFolder(old)
+    }
+
+    private fun releaseFolder(folder: String) {
+        try {
+            getApplication<Application>().contentResolver.releasePersistableUriPermission(folder.toUri(), FOLDER_ACCESS)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "El permiso de la carpeta ya no existía", e)
+        }
+    }
 
     private fun restoring(block: suspend () -> Int) = file(null) {
         val n = block()
@@ -331,5 +385,6 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     private companion object {
         const val TAG = "LibraryViewModel"
+        const val FOLDER_ACCESS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
     }
 }

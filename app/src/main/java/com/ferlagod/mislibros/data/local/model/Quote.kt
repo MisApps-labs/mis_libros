@@ -19,5 +19,9 @@ data class Quote(
     val id: String = UUID.randomUUID().toString()
 )
 
+/** Pone [quote] en el sitio de la que tenga su mismo id o, si no hay ninguna, la añade. */
+fun List<Quote>.with(quote: Quote): List<Quote> =
+    if (any { it.id == quote.id }) map { if (it.id == quote.id) quote else it } else this + quote
+
 /** Por orden de página; las que no la tienen, al final y según se apuntaron. */
 fun List<Quote>.inOrder(): List<Quote> = sortedWith(compareBy({ it.page ?: Int.MAX_VALUE }, { it.createdAt }))

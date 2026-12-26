@@ -57,7 +57,6 @@ import com.ferlagod.mislibros.R
 import com.ferlagod.mislibros.data.cover.CoverStore
 import com.ferlagod.mislibros.data.local.entity.BookEntity
 import com.ferlagod.mislibros.data.local.model.names
-import kotlin.math.absoluteValue
 
 /** Da acceso a las portadas del móvil desde cualquier pantalla, sin ir pasándolo de una en una. */
 val LocalCovers = staticCompositionLocalOf<CoverStore> { error("Falta LocalCovers") }
@@ -76,7 +75,7 @@ private val PLACEHOLDERS = listOf(
 @Composable
 fun BookCover(model: Any?, title: String, modifier: Modifier = Modifier) {
     var failed by remember(model) { mutableStateOf(false) }
-    Box(modifier.clip(RoundedCornerShape(6.dp)).background(PLACEHOLDERS[title.hashCode().absoluteValue % PLACEHOLDERS.size]), contentAlignment = Alignment.Center) {
+    Box(modifier.clip(RoundedCornerShape(6.dp)).background(PLACEHOLDERS[Math.floorMod(title.hashCode(), PLACEHOLDERS.size)]), contentAlignment = Alignment.Center) {
         if (model == null || failed) {
             // Letra pequeña en las listas y algo mayor en la ficha.
             BoxWithConstraints(Modifier.padding(4.dp)) {

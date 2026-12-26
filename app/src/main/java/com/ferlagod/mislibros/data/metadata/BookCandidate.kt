@@ -9,7 +9,7 @@ import com.ferlagod.mislibros.data.local.model.Author
 import com.ferlagod.mislibros.util.BookMatcher
 
 /** Catálogos en los que se busca. El orden es el de preferencia al mezclar datos. */
-enum class SourceId(val label: String) { BOOKWYRM("BookWyrm"), OPEN_LIBRARY("Open Library"), INVENTAIRE("Inventaire") }
+enum class SourceId(val label: String) { BOOKWYRM("BookWyrm"), OPEN_LIBRARY("Open Library"), INVENTAIRE("Inventaire"), GOOGLE_BOOKS("Google Books"), APPLE_BOOKS("Apple Books") }
 
 /** Dónde está un resultado, para poder pedir después su ficha completa. */
 data class SourceRef(val source: SourceId, val key: String)
@@ -57,6 +57,7 @@ data class BookCandidate(
 
     /** ¿Es el mismo libro que [other]? Sirve para no enseñarlo una vez por catálogo. */
     fun sameAs(other: BookCandidate): Boolean {
+        if (refs.any { it.key.isNotEmpty() && it in other.refs }) return true
         if (isbn.isNotEmpty() && isbn == other.isbn) return true
         return BookMatcher.titleKey(title) == BookMatcher.titleKey(other.title) &&
             BookMatcher.shareAuthor(authors.map { Author(it) }, other.authors.map { Author(it) })

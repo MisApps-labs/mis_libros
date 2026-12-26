@@ -46,7 +46,7 @@ class OpenLibrarySource(private val http: CatalogHttp) : MetadataSource {
     internal fun parseSearch(json: String): List<BookCandidate> = JSONObject(json).optJSONArray("docs").objects().mapNotNull { doc ->
         val edition = doc.optJSONObject("editions")?.optJSONArray("docs").objects().firstOrNull()
         val title = edition?.text("title").orEmpty().ifEmpty { doc.text("title") }
-        if (title.isEmpty()) return@mapNotNull null
+        if (title.isEmpty() || doc.text("key").isEmpty()) return@mapNotNull null
         val covers = listOfNotNull(edition?.number("cover_i"), doc.number("cover_i")).distinct()
         BookCandidate(
             refs = listOf(SourceRef(id, doc.text("key") + "|" + edition?.text("key").orEmpty())),

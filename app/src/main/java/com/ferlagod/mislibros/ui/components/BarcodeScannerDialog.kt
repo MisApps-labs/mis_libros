@@ -14,6 +14,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -67,6 +68,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,6 +81,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -98,6 +103,7 @@ import com.google.zxing.NotFoundException
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import java.util.concurrent.Executors
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -109,6 +115,7 @@ import kotlinx.coroutines.launch
  * @param onDismiss Callback invocado al cancelar o cerrar el escáner.
  * @param continuous Modo estantería: sigue leyendo tras cada código, sin repetir los ya leídos.
  * @param count Cuántos libros van en modo estantería.
+ * @param alreadyScanned Los que ya están en la lista: se avisa, pero no se añaden ni vibran otra vez.
  * @param onBarcodeDetected Callback invocado con el código de barras detectado.
  */
 @Composable
@@ -116,10 +123,14 @@ fun BarcodeScannerDialog(
     onDismiss: () -> Unit,
     continuous: Boolean = false,
     count: Int = 0,
+    alreadyScanned: Set<String> = emptySet(),
     onBarcodeDetected: (String) -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    // La cámara se prepara una sola vez: sin esto se quedaría con los valores del principio.
+    val currentOnDetected by rememberUpdatedState(onBarcodeDetected)
+    val currentScanned by rememberUpdatedState(alreadyScanned)
 
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -168,7 +179,11 @@ fun BarcodeScannerDialog(
                     var isTorchOn by remember { mutableStateOf(false) }
                     var detected by remember { mutableStateOf(false) }
                     // Solo lo toca el hilo del análisis.
-                    val seen = remember { HashSet<String>() }
+                    val scans = remember { ScanSession() }
+                    var notice by remember { mutableStateOf<ScanNotice?>(null) }
+                    LaunchedEffect(notice) {
+                        if (notice != null) { delay(NOTICE_MS); notice = null }
+                    }
 
                     AndroidView(
                         factory = { ctx ->
@@ -207,11 +222,16 @@ fun BarcodeScannerDialog(
                                         val barcodeResult = decodeZxing(imageProxy, zxingReader)
                                         // El código de un libro empieza por 978 o 979; así se ignora el precio,
                                         // la revista de al lado o el paquete de galletas.
-                                        if (barcodeResult != null && isBookCode(barcodeResult) && !detected && seen.add(barcodeResult)) {
-                                            detected = !continuous
-                                            triggerVibration(ctx)
-                                            ContextCompat.getMainExecutor(ctx).execute {
-                                                onBarcodeDetected(barcodeResult)
+                                        if (barcodeResult != null && isBookCode(barcodeResult) && !detected) {
+                                            scans.onCode(barcodeResult, currentScanned, SystemClock.elapsedRealtime())?.let { scan ->
+                                                if (scan.isNew) {
+                                                    detected = !continuous
+                                                    triggerVibration(ctx)
+                                                }
+                                                ContextCompat.getMainExecutor(ctx).execute {
+                                                    if (continuous) notice = scan
+                                                    if (scan.isNew) currentOnDetected(barcodeResult)
+                                                }
                                             }
                                         }
                                     }
@@ -251,17 +271,19 @@ fun BarcodeScannerDialog(
                         primaryColor = MaterialTheme.colorScheme.primary
                     )
 
-                    // Mensaje de ayuda centrado debajo del recuadro
+                    // Debajo del recuadro, la ayuda o lo último que se ha leído
+                    val scan = notice
                     Box(
                         modifier = Modifier
                             .align(Alignment.Center)
                             .padding(top = 260.dp)
-                            .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(20.dp))
+                            .background(if (scan == null) Color.Black.copy(alpha = 0.7f) else MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(20.dp))
                             .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite }
                     ) {
                         Text(
-                            text = stringResource(R.string.apunta_al_codigo_de_barras),
-                            color = Color.White,
+                            text = if (scan == null) stringResource(R.string.apunta_al_codigo_de_barras) else stringResource(if (scan.isNew) R.string.leido_el_codigo else R.string.ya_estaba_en_la_lista, scan.isbn),
+                            color = if (scan == null) Color.White else MaterialTheme.colorScheme.onPrimaryContainer,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -363,6 +385,9 @@ fun BarcodeScannerDialog(
         }
     }
 }
+
+/** Lo que dura el aviso del último código. */
+private const val NOTICE_MS = 2_500L
 
 /** Lo que hay que saber al cerrar. Solo se toca desde el hilo principal. */
 private class CameraSession {

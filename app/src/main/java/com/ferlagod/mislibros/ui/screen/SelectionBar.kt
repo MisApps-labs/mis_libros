@@ -69,7 +69,7 @@ internal fun SelectionBar(viewModel: LibraryViewModel, selection: Selection, vis
         }
     )
     when (choosing) {
-        "genre" -> ChoiceDialog(stringResource(R.string.cambiar_el_genero), genres.map { it.name to it.name }, { choosing = "" }) { g -> apply { it.copy(genre = g) } }
+        "genre" -> ChoiceDialog(stringResource(R.string.cambiar_el_genero), listOf("" to "—") + genres.map { it.name to it.name }, { choosing = "" }) { g -> apply { it.copy(genre = g) } }
         "priority" -> ChoiceDialog(stringResource(R.string.cambiar_la_prioridad), listOf(0 to stringResource(R.string.normal), 1 to stringResource(R.string.alta), 2 to stringResource(R.string.el_siguiente)), { choosing = "" }) { p -> apply { it.copy(priority = p) } }
         "tag" -> TextDialog(stringResource(R.string.anadir_una_etiqueta), "", { choosing = "" }, suggestions = tags) { t -> apply { it.copy(tags = it.tags + Tags.parse(t)) } }
     }

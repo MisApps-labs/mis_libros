@@ -37,6 +37,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -82,6 +83,7 @@ import com.ferlagod.mislibros.ui.components.RatingInput
 import com.ferlagod.mislibros.ui.viewmodel.LibraryViewModel
 import com.ferlagod.mislibros.util.AuthorNames
 import com.ferlagod.mislibros.util.IsbnUtils
+import java.time.LocalDate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -120,9 +122,13 @@ fun EditorScreen(viewModel: LibraryViewModel, initial: BookEntity, isNew: Boolea
     var scanning by remember { mutableStateOf(false) }
     var newGenre by rememberSaveable { mutableStateOf(false) }
     val genres by viewModel.genres.collectAsStateWithLifecycle()
+    val usedTags by viewModel.tags.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
     var tagsText by rememberSaveable { mutableStateOf(initial.tags.joinToString(", ")) }
+    // Lo escrito va aparte para poder dejar la casilla vacía mientras se teclea.
+    fun percentOf(b: BookEntity) = b.progress?.let { ReadingProgress.percent(it).toString() }.orEmpty()
+    var progressText by rememberSaveable { mutableStateOf(percentOf(initial)) }
     fun current() = book.copy(tags = Tags.parse(tagsText), authors = authors.map { Author(AuthorNames.clean(it.name), it.role.trim()) }.filter { it.name.isNotEmpty() })
     fun close() { if (current().copy(syncStatus = initial.syncStatus, remoteEtag = initial.remoteEtag) != initial || isNew && book.title.isNotBlank()) askDiscard = true else onClose() }
     fun save() {
@@ -151,8 +157,8 @@ fun EditorScreen(viewModel: LibraryViewModel, initial: BookEntity, isNew: Boolea
         Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 // Al volver a «Leyendo» se recupera el progreso que tenía: tocar sin querer no lo borra.
-                SegmentedButton(book.isRead, { book = book.copy(isRead = true, isAbandoned = false, progress = null) }, SegmentedButtonDefaults.itemShape(0, 3)) { Text(stringResource(R.string.leido), maxLines = 1) }
-                SegmentedButton(book.isReading || book.isAbandoned, { if (book.isRead || book.isWishlist) book = book.copy(isRead = false, progress = initial.progress ?: 0.0) }, SegmentedButtonDefaults.itemShape(1, 3)) { Text(stringResource(R.string.leyendo), maxLines = 1) }
+                SegmentedButton(book.isRead, { book = book.asRead(LocalDate.now()) }, SegmentedButtonDefaults.itemShape(0, 3)) { Text(stringResource(R.string.leido), maxLines = 1) }
+                SegmentedButton(book.isReading || book.isAbandoned, { if (book.isRead || book.isWishlist) { book = book.copy(isRead = false, progress = initial.progress ?: 0.0); progressText = percentOf(book) } }, SegmentedButtonDefaults.itemShape(1, 3)) { Text(stringResource(R.string.leyendo), maxLines = 1) }
                 SegmentedButton(book.isWishlist, { book = book.copy(isRead = false, isAbandoned = false, progress = null) }, SegmentedButtonDefaults.itemShape(2, 3)) { Text(stringResource(R.string.por_leer), maxLines = 1) }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -189,7 +195,7 @@ fun EditorScreen(viewModel: LibraryViewModel, initial: BookEntity, isNew: Boolea
                 { if (it == NEW_GENRE) newGenre = true else book = book.copy(genre = it) }
             )
             if (book.isRead) {
-                MonthYearFields(book.readMonth, book.readYear, { book = book.copy(readMonth = it, readDay = null) }, { book = book.copy(readYear = it) })
+                MonthYearFields(book.readMonth, book.readYear, { book = book.withReadMonth(it) }, { book = book.withReadYear(it) })
                 RatingInput(book.rating, { book = book.copy(rating = it) })
             } else {
                 // Con 100 seguiría en «Leyendo» sin pedir fecha ni puntuación: para eso está «Leído».
@@ -197,7 +203,10 @@ fun EditorScreen(viewModel: LibraryViewModel, initial: BookEntity, isNew: Boolea
                     Text(stringResource(R.string.lo_he_dejado_a_medias), Modifier.weight(1f))
                     Switch(book.isAbandoned, null)
                 }
-                if (book.isReading || book.isAbandoned) NumberField(stringResource(R.string.progreso), book.progress?.let { ReadingProgress.percent(it) }, hint = stringResource(R.string.de_0_a_99_si)) { book = book.copy(progress = (it ?: 0).coerceIn(0, 99).toDouble()) }
+                if (book.isReading || book.isAbandoned) OutlinedTextField(
+                    progressText, { t -> progressText = t.filter { it.isDigit() }.take(2); book = book.copy(progress = progressText.toDoubleOrNull() ?: 0.0) }, label = { Text(stringResource(R.string.progreso)) },
+                    supportingText = { Text(stringResource(R.string.de_0_a_99_si)) }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next)
+                )
                 else SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     listOf(stringResource(R.string.normal), stringResource(R.string.alta), stringResource(R.string.el_siguiente)).forEachIndexed { i, label ->
                         SegmentedButton(book.priority == i, { book = book.copy(priority = i) }, SegmentedButtonDefaults.itemShape(i, 3)) { Text(label, maxLines = 1) }
@@ -211,6 +220,10 @@ fun EditorScreen(viewModel: LibraryViewModel, initial: BookEntity, isNew: Boolea
 
             OutlinedTextField(tagsText, { tagsText = it }, label = { Text(stringResource(R.string.etiquetas)) }, placeholder = { Text(stringResource(R.string.separadas_por_comas)) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next))
+            val tagIdeas = Tags.missing(usedTags, tagsText)
+            if (tagIdeas.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                tagIdeas.forEach { t -> SuggestionChip({ tagsText = Tags.add(tagsText, t, usedTags) }, { Text(t) }) }
+            }
             DropdownField(stringResource(R.string.formato), book.format, listOf("" to "—") + (BookFormat.entries.map { it.key } + book.format).filter { it.isNotEmpty() }.distinct().map { it to formatLabel(it) }, { book = book.copy(format = it) })
             SimpleField(stringResource(R.string.prestado_a), book.loanedTo) { book = book.copy(loanedTo = it) }
 
@@ -255,13 +268,13 @@ private fun SimpleField(label: String, value: String, modifier: Modifier = Modif
     OutlinedTextField(value, onChange, label = { Text(label) }, singleLine = true, modifier = modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next))
 
 @Composable
-private fun NumberField(label: String, value: Int?, modifier: Modifier = Modifier, hint: String? = null, onChange: (Int?) -> Unit) =
-    OutlinedTextField(value?.toString().orEmpty(), { t -> onChange(t.filter { it.isDigit() }.take(5).toIntOrNull()) }, label = { Text(label) }, supportingText = hint?.let { { Text(it) } }, singleLine = true, modifier = modifier.fillMaxWidth(),
+private fun NumberField(label: String, value: Int?, modifier: Modifier = Modifier, onChange: (Int?) -> Unit) =
+    OutlinedTextField(value?.toString().orEmpty(), { t -> onChange(t.filter { it.isDigit() }.take(5).toIntOrNull()) }, label = { Text(label) }, singleLine = true, modifier = modifier.fillMaxWidth(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next))
 
-/** Pide un texto corto. */
+/** Pide un texto corto. Con [onRemove] sale también un botón para quitar lo que haya. */
 @Composable
-internal fun TextDialog(title: String, initial: String, onDismiss: () -> Unit, number: Boolean = false, suggestions: List<String> = emptyList(), onAccept: (String) -> Unit) {
+internal fun TextDialog(title: String, initial: String, onDismiss: () -> Unit, number: Boolean = false, suggestions: List<String> = emptyList(), removeLabel: String = "", onRemove: (() -> Unit)? = null, onAccept: (String) -> Unit) {
     var text by rememberSaveable { mutableStateOf(initial) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -274,6 +287,9 @@ internal fun TextDialog(title: String, initial: String, onDismiss: () -> Unit, n
             }
         } },
         confirmButton = { TextButton({ onDismiss(); onAccept(text.trim()) }, enabled = text.isNotBlank()) { Text(stringResource(R.string.aceptar)) } },
-        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } }
+        dismissButton = {
+            if (onRemove != null) TextButton({ onDismiss(); onRemove() }) { Text(removeLabel, color = MaterialTheme.colorScheme.error) }
+            TextButton(onDismiss) { Text(stringResource(R.string.cancel)) }
+        }
     )
 }

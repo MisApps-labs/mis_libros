@@ -1,12 +1,26 @@
 # De dónde salen las portadas y las sinopsis
 
-La app pregunta a la vez a tres catálogos libres y junta las respuestas. Ninguno pide cuenta ni clave. Se pueden apagar uno a uno en **Ajustes**.
+La app pregunta a la vez a varios catálogos y junta las respuestas. Ninguno te pide cuenta. Se pueden apagar uno a uno en **Ajustes**.
 
 | Catálogo | Qué aporta | A tener en cuenta |
 |---|---|---|
 | [BookWyrm](https://joinbookwyrm.com) | Sinopsis y ediciones en español | Son muchos servidores. Por defecto se usa `lectura.social`; puedes poner otro |
 | [Open Library](https://openlibrary.org) | El catálogo más grande, y muchas portadas | Muchas sinopsis están en inglés, y a veces responde muy despacio |
-| [Inventaire](https://inventaire.io) | Sagas y su orden, a partir de Wikidata | Suele traer pocas sinopsis |
+| [Inventaire](https://inventaire.io) | Sagas y su orden, a partir de Wikidata | Suele traer pocas sinopsis, y los autores tardan a veces: si no llegan, se enseña el libro sin ellos |
+| [Google Books](https://books.google.com) | Muchas ediciones y sinopsis en español | Es de Google, y solo aparece si la app se compiló con clave |
+| [Apple Books](https://books.apple.com) | Portadas grandes y sinopsis en español | Es de Apple. Son ebooks: no dice páginas ni editorial |
+
+Los tres primeros son libres; los dos últimos, de empresas. Si no quieres que vean lo que buscas, apágalos.
+
+## Clave de Google Books
+
+Crea una en [Google Cloud](https://console.cloud.google.com/apis/library/books.googleapis.com), limítala a *Books API* y ponla en `local.properties`, que no se sube al repositorio:
+
+```properties
+googleBooksKey=TU_CLAVE
+```
+
+También vale la variable de entorno `MISLIBROS_GOOGLE_BOOKS_KEY`. La clave queda dentro del APK, y quien lo tenga puede sacarla: por eso conviene limitarla.
 
 ## Cómo se juntan
 
@@ -27,4 +41,4 @@ Con las páginas puestas, al apuntar por qué página vas el porcentaje se calcu
 
 - **Goodreads** cerró el acceso para otras apps en 2020. Leer sus páginas por la fuerza va contra sus normas y se rompería con cada cambio. Alternativa: [importar tu biblioteca](IMPORTAR.md#goodreads) o pegar el enlace del libro en su ficha.
 - **Hardcover** exige que cada persona cree un token en su web.
-- **Google Books** rechazaba las consultas sin clave al hacer la app, y una clave incluida en una app de código abierto deja de ser secreta.
+- **Biblioteca Nacional de España** bloquea las consultas automáticas.

@@ -51,6 +51,9 @@ class LibraryRepository(context: Context) {
         addGenre(book.genre)
     }
 
+    /** Todo o nada, como [updateAll]. */
+    suspend fun saveAll(books: List<BookEntity>) = database.withTransaction { books.forEach { save(it) } }
+
     /** Deja el libro coherente (un leído no tiene progreso ni está abandonado) y pendiente de subir. */
     private fun ready(book: BookEntity, current: BookEntity?): BookEntity = book.copy(
         title = book.title.trim(),

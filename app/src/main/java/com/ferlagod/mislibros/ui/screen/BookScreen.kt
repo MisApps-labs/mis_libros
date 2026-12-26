@@ -56,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
@@ -64,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ferlagod.mislibros.R
 import com.ferlagod.mislibros.data.export.BookLists
+import com.ferlagod.mislibros.data.library.BookFilter
 import com.ferlagod.mislibros.data.local.entity.BookEntity
 import com.ferlagod.mislibros.data.local.model.ReadingProgress
 import com.ferlagod.mislibros.data.local.model.names
@@ -82,10 +84,10 @@ import com.ferlagod.mislibros.ui.viewmodel.LibraryViewModel
 import com.ferlagod.mislibros.util.WebLinks
 import kotlinx.coroutines.flow.first
 
-/** Ficha de un libro. */
+/** Ficha de un libro. Tocar un autor, el género, la saga o una etiqueta lleva a sus libros leídos. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun BookScreen(viewModel: LibraryViewModel, bookId: String, startUpdating: Boolean, onBack: () -> Unit, onEdit: (String) -> Unit, onComplete: (BookEntity) -> Unit, onReread: (BookEntity) -> Unit) {
+fun BookScreen(viewModel: LibraryViewModel, bookId: String, startUpdating: Boolean, onBack: () -> Unit, onEdit: (String) -> Unit, onComplete: (BookEntity) -> Unit, onReread: (BookEntity) -> Unit, onFilter: (BookFilter) -> Unit) {
     val books by viewModel.books.collectAsStateWithLifecycle()
     val all = books ?: return
     val book = all.firstOrNull { it.id == bookId }
@@ -97,11 +99,13 @@ fun BookScreen(viewModel: LibraryViewModel, bookId: String, startUpdating: Boole
     var zoom by remember { mutableStateOf(false) }
     var updating by rememberSaveable { mutableStateOf(startUpdating) }
     var quoting by rememberSaveable { mutableStateOf(false) }
+    var editingQuote by rememberSaveable { mutableStateOf<String?>(null) } // id de la cita
     var lending by rememberSaveable { mutableStateOf(false) }
     var finishing by rememberSaveable(stateSaver = OptionalBookSaver) { mutableStateOf<BookEntity?>(null) }
     val context = LocalContext.current
     val covers = LocalCovers.current
     val uri = LocalUriHandler.current
+    val seeBooks = stringResource(R.string.ver_sus_libros)
 
     Scaffold(
         topBar = {
@@ -119,7 +123,7 @@ fun BookScreen(viewModel: LibraryViewModel, bookId: String, startUpdating: Boole
                         if (book.loanedTo.isEmpty()) DropdownMenuItem({ Text(stringResource(R.string.lo_he_prestado)) }, { menu = false; lending = true }, leadingIcon = { Icon(Icons.Rounded.Person, null) })
                         else DropdownMenuItem({ Text(stringResource(R.string.me_lo_han_devuelto)) }, { menu = false; viewModel.updateBooks(listOf(book.id)) { it.copy(loanedTo = "") } }, leadingIcon = { Icon(Icons.Rounded.PersonRemove, null) })
                         if (book.isReading) DropdownMenuItem({ Text(stringResource(R.string.dejarlo_a_medias)) }, { menu = false; viewModel.abandon(book) }, leadingIcon = { Icon(Icons.Rounded.PauseCircle, null) })
-                        if (book.isReading) DropdownMenuItem({ Text(stringResource(R.string.devolver_a_por_leer)) }, { menu = false; viewModel.save(book.copy(progress = null)) }, leadingIcon = { Icon(Icons.Rounded.Bookmark, null) })
+                        if (book.isReading || book.isAbandoned) DropdownMenuItem({ Text(stringResource(R.string.devolver_a_por_leer)) }, { menu = false; viewModel.save(book.copy(progress = null, isAbandoned = false)) }, leadingIcon = { Icon(Icons.Rounded.Bookmark, null) })
                         if (book.isRead) DropdownMenuItem({ Text(stringResource(R.string.apuntar_otra_lectura)) }, { menu = false; onReread(book) }, leadingIcon = { Icon(Icons.Rounded.Restore, null) })
                         DropdownMenuItem({ Text(stringResource(R.string.mover_a_la_papelera)) }, { menu = false; onBack(); viewModel.moveToTrash(listOf(book)) }, leadingIcon = { Icon(Icons.Rounded.Delete, null) })
                     }
@@ -144,7 +148,8 @@ fun BookScreen(viewModel: LibraryViewModel, bookId: String, startUpdating: Boole
                 Column(Modifier.padding(start = 16.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     SelectionContainer { Text(book.title, style = MaterialTheme.typography.titleLarge) }
                     book.authors.forEach { a ->
-                        Text(if (a.role.isBlank()) a.name else "${a.name} · ${a.role}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(if (a.role.isBlank()) a.name else "${a.name} · ${a.role}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.clickable(onClickLabel = seeBooks) { onFilter(BookFilter(author = a.name)) }.padding(vertical = 4.dp))
                     }
                     if (book.isRead) {
                         if (book.rating != null) RatingStars(book.rating, starSize = 24.dp) else Text(stringResource(R.string.sin_puntuar), style = MaterialTheme.typography.bodyMedium)
@@ -158,13 +163,14 @@ fun BookScreen(viewModel: LibraryViewModel, bookId: String, startUpdating: Boole
                     } else priorityLabel(book.priority).takeIf { it.isNotEmpty() }?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
                     paceLabel(book).takeIf { it.isNotEmpty() }?.let { Text(if (book.isReading) stringResource(R.string.llevas_1_s, it) else stringResource(R.string.en_1_s, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     if (book.loanedTo.isNotEmpty()) LoanBadge(book.loanedTo)
-                    if (book.genre.isNotEmpty()) Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                    if (book.genre.isNotEmpty()) Surface({ onFilter(BookFilter(genre = book.genre)) }, shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                         Text(book.genre, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
                     }
                 }
             }
-            if (book.tags.isNotEmpty()) FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                book.tags.forEach { Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant) { Text(it, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)) } }
+            if (book.tags.isNotEmpty()) FlowRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                // Sin hueco entre filas: al poderse tocar, cada una ya mide lo que un dedo.
+                book.tags.forEach { Surface({ onFilter(BookFilter(tag = it)) }, shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surfaceVariant) { Text(it, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)) } }
             }
             if (book.conflictNote.isNotEmpty()) HintCard(
                 stringResource(R.string.este_libro_se_cambio_en, book.conflictNote),
@@ -175,7 +181,7 @@ fun BookScreen(viewModel: LibraryViewModel, bookId: String, startUpdating: Boole
                 SectionTitle(stringResource(R.string.notas))
                 SectionCard { LinkedText(book.notes, Modifier.padding(16.dp)) }
             }
-            QuotesSection(book.quotes, { quoting = true }) { viewModel.removeQuote(book.id, it.id) }
+            QuotesSection(book.quotes, { quoting = true }, { editingQuote = it.id }) { viewModel.removeQuote(book.id, it.id) }
             if (book.sourceUrl.isNotBlank()) {
                 val link = WebLinks.first(book.sourceUrl)
                 if (link != null) OutlinedButton({ runCatching { uri.openUri(link) } }, Modifier.padding(top = 12.dp)) {
@@ -196,8 +202,10 @@ fun BookScreen(viewModel: LibraryViewModel, bookId: String, startUpdating: Boole
                     }
                 }
             }
+            val seriesLabel = stringResource(R.string.saga)
             val facts = listOf(
-                stringResource(R.string.saga) to listOf(book.series, book.seriesNumber).filter { it.isNotBlank() }.joinToString(" #"),
+                // Un número sin saga no dice nada, y no habría adónde ir al tocarlo.
+                seriesLabel to if (book.series.isBlank()) "" else listOf(book.series, book.seriesNumber).filter { it.isNotBlank() }.joinToString(" #"),
                 stringResource(R.string.editorial) to book.publisher,
                 stringResource(R.string.formato) to if (book.format.isEmpty()) "" else formatLabel(book.format),
                 stringResource(R.string.empezado) to book.startedAt?.let { dayLabel(it) }.orEmpty(),
@@ -211,9 +219,10 @@ fun BookScreen(viewModel: LibraryViewModel, bookId: String, startUpdating: Boole
                 SectionTitle(stringResource(R.string.datos))
                 SectionCard { SelectionContainer { Column(Modifier.padding(vertical = 6.dp)) {
                     facts.forEach { (label, value) ->
-                        Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        val isSeries = label == seriesLabel
+                        Row((if (isSeries) Modifier.clickable(onClickLabel = seeBooks) { onFilter(BookFilter(series = book.series)) } else Modifier).padding(horizontal = 16.dp, vertical = 6.dp)) {
                             Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(0.4f))
-                            Text(value, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(0.6f))
+                            Text(value, style = MaterialTheme.typography.bodyMedium, color = if (isSeries) MaterialTheme.colorScheme.primary else Color.Unspecified, modifier = Modifier.weight(0.6f))
                         }
                     }
                 } } }
@@ -224,9 +233,10 @@ fun BookScreen(viewModel: LibraryViewModel, bookId: String, startUpdating: Boole
         }
     }
     if (zoom && book.coverId != null) ZoomableImageDialog(covers.file(book.coverId)) { zoom = false }
-    if (quoting) QuoteDialog(ReadingProgress.page(book.progress, book.pages), { quoting = false }) { quoting = false; viewModel.addQuote(book.id, it) }
+    if (quoting) QuoteDialog(ReadingProgress.page(book.progress, book.pages), onDismiss = { quoting = false }) { quoting = false; viewModel.saveQuote(book.id, it) }
+    book.quotes.firstOrNull { it.id == editingQuote }?.let { q -> QuoteDialog(null, q, { editingQuote = null }) { editingQuote = null; viewModel.saveQuote(book.id, it) } }
     if (lending) TextDialog(stringResource(R.string.a_quien_se_lo_has), "", { lending = false }) { name -> viewModel.updateBooks(listOf(book.id)) { it.copy(loanedTo = name) } }
-    if (updating && book.isReading) ProgressSheet(book, { updating = false }, { viewModel.save(it); updating = false }, { viewModel.addQuote(book.id, it) }) { updating = false; finishing = it }
+    if (updating && book.isReading) ProgressSheet(book, { updating = false }, { viewModel.save(it); updating = false }, { viewModel.saveQuote(book.id, it) }) { updating = false; finishing = it }
     finishing?.let { b -> MarkReadSheet(b, { finishing = null }) { viewModel.save(it); finishing = null; viewModel.notify(it.title) } }
 }
 
